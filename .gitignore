@@ -1,0 +1,7 @@
+# Initial specs (product plan, designer brief, design handoff, sample data): kept locally, never published.
+/specs/
+
+# Local secrets and instance settings
+.env
+.env.*
+!.env.example

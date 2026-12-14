@@ -1,0 +1,11 @@
+# cs-playbook
+
+Store, share and practise Counter-Strike 2 utility lineups, positions and strats with your team. A self-hosted web app: a library per team, pixel-exact screenshots with an aim loupe, playbooks and tables for match day, live drawing on maps, and agent access through MCP.
+
+> **Status:** early development. Nothing runs yet.
+
+cs-playbook is not affiliated with or endorsed by Valve. Counter-Strike is a trademark of Valve Corporation.
+
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE).
