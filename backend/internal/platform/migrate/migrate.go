@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -21,21 +22,17 @@ import (
 const lockKey int64 = 0x63735f706c6179 // "cs_play"
 
 // Up applies every pending migration.
-func Up(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) (err error) {
-	conn, err := pool.Acquire(ctx)
+func Up(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	// The lock sits on a connection of its own, outside the pool: goose and River need pool
+	// connections while it is held, and a pool of one would deadlock. Closing it releases the lock.
+	conn, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
 	if err != nil {
-		return fmt.Errorf("acquire connection for the migration lock: %w", err)
+		return fmt.Errorf("connect for the migration lock: %w", err)
 	}
-	defer conn.Release()
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey); err != nil {
 		return fmt.Errorf("take the migration lock: %w", err)
 	}
-	defer func() {
-		// The lock goes with the session anyway; unlock explicitly so a pooled connection doesn't keep it.
-		if _, unlockErr := conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", lockKey); unlockErr != nil {
-			err = errors.Join(err, fmt.Errorf("release the migration lock: %w", unlockErr))
-		}
-	}()
 
 	provider, closeDB, err := newProvider(pool)
 	if err != nil {

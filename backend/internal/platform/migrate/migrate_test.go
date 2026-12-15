@@ -1,11 +1,14 @@
 package migrate_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/migrate"
@@ -74,6 +77,23 @@ func TestEmptyDatabaseIsBehind(t *testing.T) {
 	}
 	if err := migrate.RequireCurrent(t.Context(), pool, discard()); err != nil {
 		t.Fatalf("after Up: %v", err)
+	}
+}
+
+// A pool of one connection must not deadlock between the migration lock and the migrations.
+func TestUpWithASingleConnectionPool(t *testing.T) {
+	cfg := pgtest.New(t).Config()
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := migrate.Up(ctx, pool, discard()); err != nil {
+		t.Fatalf("Up with MaxConns=1: %v", err)
 	}
 }
 
