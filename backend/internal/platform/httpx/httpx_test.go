@@ -82,8 +82,8 @@ func TestRecoverAbortsAStartedResponse(t *testing.T) {
 		if err, _ := recover().(error); !errors.Is(err, http.ErrAbortHandler) {
 			t.Fatalf("recovered %v, want http.ErrAbortHandler so net/http drops the connection", err)
 		}
-		if !strings.Contains(logs.String(), "panic in handler") || !strings.Contains(logs.String(), `"status":200`) {
-			t.Errorf("want the panic and the access line logged: %s", logs.String())
+		if !strings.Contains(logs.String(), "panic in handler") || !strings.Contains(logs.String(), `"aborted":true`) {
+			t.Errorf("want the panic and an aborted access line logged: %s", logs.String())
 		}
 	}()
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))

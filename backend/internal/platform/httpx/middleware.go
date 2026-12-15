@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"time"
 )
 
@@ -18,8 +19,8 @@ type Middleware func(http.Handler) http.Handler
 
 // Chain applies middleware so that the first one listed runs first.
 func Chain(h http.Handler, mw ...Middleware) http.Handler {
-	for i := len(mw) - 1; i >= 0; i-- {
-		h = mw[i](h)
+	for _, m := range slices.Backward(mw) {
+		h = m(h)
 	}
 	return h
 }
@@ -78,14 +79,16 @@ func Recover(logger *slog.Logger) Middleware {
 	}
 }
 
-// AccessLog logs one line per request, also for one aborted by a panic. The query string is left out:
-// it can carry tokens.
+// AccessLog logs one line per request. A request aborted by a panic (http.ErrAbortHandler, which
+// Recover also uses for half-written responses) is logged with aborted=true, as its status never
+// reached the client. The query string is left out: it can carry tokens.
 func AccessLog(logger *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := wrap(w)
 			defer func() {
+				v := recover()
 				level := slog.LevelInfo
 				if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 					level = slog.LevelDebug // probes would drown everything else
@@ -94,10 +97,14 @@ func AccessLog(logger *slog.Logger) Middleware {
 					"method", r.Method,
 					"path", r.URL.Path,
 					"status", rec.status(),
+					"aborted", v != nil,
 					"bytes", rec.bytes,
 					"duration_ms", time.Since(start).Milliseconds(),
 					"request_id", RequestIDFrom(r.Context()),
 				)
+				if v != nil {
+					panic(v)
+				}
 			}()
 			next.ServeHTTP(rec, r)
 		})
