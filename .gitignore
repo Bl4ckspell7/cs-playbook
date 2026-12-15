@@ -1,6 +1,10 @@
 # Initial specs (product plan, designer brief, design handoff, sample data): kept locally, never published.
 /specs/
 
+# Build output
+/bin/
+coverage.out
+
 # Local secrets and instance settings
 .env
 .env.*

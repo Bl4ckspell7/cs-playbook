@@ -1,0 +1,24 @@
+# Local development database: `make dev-db`. Bound to 127.0.0.1 only; the credentials are local-only.
+name: cs-playbook-dev
+
+services:
+  postgres:
+    image: docker.io/library/postgres:19.0-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+    environment:
+      POSTGRES_USER: cs_playbook
+      POSTGRES_PASSWORD: cs_playbook
+      POSTGRES_DB: cs_playbook
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      # Postgres 18+ images keep their data in a versioned directory below this path.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: on first start the init server answers on the socket before the real one listens.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cs_playbook -d cs_playbook"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:
