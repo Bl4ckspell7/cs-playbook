@@ -32,16 +32,6 @@
     },
     {
       "customType": "regex",
-      "description": "The golangci-lint version next to its action.",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
-      "matchStrings": [
-        "golangci/golangci-lint-action@[a-f0-9]+ # v[\\d.]+\\s*\\n\\s*with:\\s*\\n\\s*version: (?<currentValue>v[\\d.]+)"
-      ],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "golangci/golangci-lint"
-    },
-    {
-      "customType": "regex",
       "description": "Python tools that CI runs with uvx.",
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": ["(?<depName>actionlint-py|zizmor)==(?<currentValue>[\\d.]+)"],
@@ -90,6 +80,18 @@
       "matchManagers": ["gomod"],
       "matchDepTypes": ["indirect"],
       "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "go.mod lists the modules of its tool directives as indirect, but a new tool version can change the generated code, so tools get their own PR.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/sqlc-dev/sqlc"],
+      "groupName": "go tools"
+    },
+    {
+      "description": "The github-actions manager reads renovate-version too, but keeps the digest in the version and never finds an update. The custom manager above tracks the image.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["ghcr.io/renovatebot/renovate"],
       "enabled": false
     },
     {
