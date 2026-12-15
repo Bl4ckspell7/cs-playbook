@@ -156,21 +156,25 @@ func TestPublishIsPartOfTheTransaction(t *testing.T) {
 	}
 }
 
-func TestWorkCancelsWhatCanNeverSucceed(t *testing.T) {
+func TestWorkCancelsOnlyWhatCanNeverSucceed(t *testing.T) {
 	pool := pgtest.New(t)
 	registry, err := events.NewRegistry(events.Subscriber{Name: "feed", Types: []string{"x"}, Handle: noop})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := events.NewDeliverWorker(registry, pool)
-	tests := map[string]events.DeliverArgs{
-		"unknown subscriber": {Subscriber: "gone", EventID: uuid.New()},
-		"unknown event":      {Subscriber: "feed", EventID: uuid.New()},
+	work := func(args events.DeliverArgs) error {
+		return w.Work(t.Context(), &river.Job[events.DeliverArgs]{JobRow: &rivertype.JobRow{}, Args: args})
 	}
-	for name, args := range tests {
-		err := w.Work(t.Context(), &river.Job[events.DeliverArgs]{JobRow: &rivertype.JobRow{}, Args: args})
-		if _, ok := errors.AsType[*river.JobCancelError](err); !ok {
-			t.Errorf("%s: got %v, want a cancel", name, err)
-		}
+
+	// The event is gone: nothing can ever deliver it.
+	err = work(events.DeliverArgs{Subscriber: "feed", EventID: uuid.New()})
+	if _, ok := errors.AsType[*river.JobCancelError](err); !ok {
+		t.Errorf("unknown event: got %v, want a cancel", err)
+	}
+	// An older worker may not know a new subscriber yet: retry, don't cancel.
+	err = work(events.DeliverArgs{Subscriber: "search", EventID: uuid.New()})
+	if _, ok := errors.AsType[*river.JobCancelError](err); err == nil || ok {
+		t.Errorf("unknown subscriber: got %v, want a plain error that River retries", err)
 	}
 }

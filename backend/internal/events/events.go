@@ -142,12 +142,13 @@ func Register(workers *river.Workers, registry *Registry, db eventsdb.DBTX) {
 	river.AddWorker(workers, NewDeliverWorker(registry, db))
 }
 
-// Work loads the event and calls the subscriber. A subscriber or event that no longer exists cancels
-// the job instead of retrying it forever.
+// Work loads the event and calls the subscriber. An event that no longer exists cancels the job.
 func (w *DeliverWorker) Work(ctx context.Context, job *river.Job[DeliverArgs]) error {
 	sub, ok := w.registry.byName[job.Args.Subscriber]
 	if !ok {
-		return river.JobCancel(fmt.Errorf("events: no subscriber named %q", job.Args.Subscriber))
+		// During an upgrade a new serve can publish to a subscriber the old worker doesn't know yet.
+		// A plain error makes River retry with backoff until the new worker runs it.
+		return fmt.Errorf("events: no subscriber named %q in this worker", job.Args.Subscriber)
 	}
 	row, err := eventsdb.New(w.db).GetEvent(ctx, job.Args.EventID)
 	if errors.Is(err, pgx.ErrNoRows) {
