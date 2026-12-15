@@ -8,11 +8,19 @@ LDFLAGS := -s -w \
 	-X main.commit=$(COMMIT) \
 	-X main.date=$(DATE)
 
+# Container engine for the integration tests and the dev database: podman, or ENGINE=docker.
+ENGINE ?= podman
+ifeq ($(ENGINE),podman)
+# testcontainers speaks the Docker API, which podman serves on its own socket.
+TEST_ENV = DOCKER_HOST=unix://$$(podman info --format '{{.Host.RemoteSocket.Path}}')
+endif
+PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/testutil/pgtest/pgtest.go)
+
 # Matches deploy/compose.dev.yml; local-only credentials.
 DEV_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/cs_playbook?sslmode=disable
-DEV_COMPOSE      := docker compose -f deploy/compose.dev.yml
+DEV_COMPOSE      := $(ENGINE) compose -f deploy/compose.dev.yml
 
-.PHONY: help build gen test test-unit test-clean lint fmt vet tidy check-gen dev-db dev-db-down dev-migrate dev-serve dev-worker clean
+.PHONY: help build gen test test-unit test-clean pull-test-image lint fmt vet tidy check-gen dev-db dev-db-down dev-migrate dev-serve dev-worker clean
 
 ## help: list targets
 help:
@@ -30,17 +38,22 @@ gen:
 check-gen:
 	go tool sqlc diff
 
-## test: run every test with the race detector (integration tests need Docker)
-test:
-	go test -race ./...
+## test: run every test with the race detector (integration tests need podman, or ENGINE=docker)
+test: pull-test-image
+	$(TEST_ENV) go test -race ./...
 
-## test-unit: run only the tests that need no Docker
+## test-unit: run only the tests that need no container engine
 test-unit:
 	go test -race -short ./...
 
+# The engine's CLI pulls a missing test image first: testcontainers pulls through the API, which can
+# fail on a stale registry login that the CLI gets past. A present image needs no network.
+pull-test-image:
+	@$(ENGINE) image inspect $(PG_IMAGE) >/dev/null 2>&1 || $(ENGINE) pull -q $(PG_IMAGE) >/dev/null
+
 ## test-clean: remove test containers left behind by an interrupted run
 test-clean:
-	docker ps -aq --filter label=cs-playbook.test=true | xargs -r docker rm -f
+	$(ENGINE) ps -aq --filter label=cs-playbook.test=true | xargs -r $(ENGINE) rm -f
 
 ## lint: run golangci-lint
 lint:

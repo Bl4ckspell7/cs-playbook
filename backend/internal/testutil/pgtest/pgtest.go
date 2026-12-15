@@ -5,7 +5,8 @@
 //
 //	func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 //
-// With -short no container starts and tests calling New are skipped.
+// With -short no container starts and tests calling New are skipped. testcontainers finds the engine
+// through DOCKER_HOST; for podman that is its API socket, which `make test` sets.
 package pgtest
 
 import (
@@ -66,7 +67,7 @@ func Main(m *testing.M) int {
 		defer func() { _ = ctr.Terminate(context.Background()) }()
 	}
 	if err != nil {
-		return fail(fmt.Errorf("start %s (is Docker running?): %w", Image, err))
+		return fail(fmt.Errorf("start %s (is the container engine running? `make test` points podman's socket at testcontainers): %w", Image, err))
 	}
 
 	conn, err := ctr.ConnectionString(ctx, "sslmode=disable")

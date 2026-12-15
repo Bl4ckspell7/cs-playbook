@@ -1,14 +1,14 @@
 # Development
 
-Needs Go (the version in `go.mod`), Docker and golangci-lint. Code generators (sqlc) run through `go tool`, so there is nothing else to install.
+Needs Go (the version in `go.mod`), podman with its user socket (`systemctl --user enable --now podman.socket`) and golangci-lint. `podman compose` also needs a compose provider: Docker Compose, or podman-compose 1.6 or later (older ones lack `--wait`). Code generators (sqlc) run through `go tool`, so there is nothing else to install. Docker works too: add `ENGINE=docker` to the make commands.
 
 ```sh
 make dev-db        # Postgres 19 on 127.0.0.1:55432
 make dev-migrate   # apply the schema
 make dev-serve     # web server on :8080 (/healthz, /readyz)
 make dev-worker    # background jobs
-make test          # all tests; integration tests start their own Postgres in Docker
-make test-unit     # only the tests that need no Docker
+make test          # all tests; integration tests start their own Postgres container
+make test-unit     # only the tests that need no container engine
 make lint
 make help          # every target
 ```
