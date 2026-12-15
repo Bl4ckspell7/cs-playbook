@@ -8,6 +8,8 @@ sql:
         package: eventsdb
         out: backend/internal/events/eventsdb
         sql_package: pgx/v5
+        # A Renovate bump of sqlc then only touches generated files whose code really changes.
+        omit_sqlc_version: true
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID
