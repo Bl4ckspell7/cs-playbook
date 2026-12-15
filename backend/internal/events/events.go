@@ -90,12 +90,12 @@ func (p *Publisher) Publish(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID,
 	if e.Type == "" {
 		return uuid.Nil, errors.New("events: event without a type")
 	}
-	payload := json.RawMessage("{}")
-	if e.Payload != nil {
-		var err error
-		if payload, err = json.Marshal(e.Payload); err != nil {
-			return uuid.Nil, fmt.Errorf("events: encode %s payload: %w", e.Type, err)
-		}
+	payload, err := json.Marshal(e.Payload)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("events: encode %s payload: %w", e.Type, err)
+	}
+	if string(payload) == "null" { // no payload, typed nils included
+		payload = json.RawMessage("{}")
 	}
 	id, err := eventsdb.New(tx).InsertEvent(ctx, eventsdb.InsertEventParams{Type: e.Type, Payload: payload})
 	if err != nil {

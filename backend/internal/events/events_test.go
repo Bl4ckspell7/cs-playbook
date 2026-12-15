@@ -178,3 +178,34 @@ func TestWorkCancelsOnlyWhatCanNeverSucceed(t *testing.T) {
 		t.Errorf("unknown subscriber: got %v, want a plain error that River retries", err)
 	}
 }
+
+func TestPublishStoresMissingPayloadsAsEmptyObject(t *testing.T) {
+	pool := pgtest.New(t)
+	registry, err := events.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inserter, err := jobs.NewInserter(pool, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher := events.NewPublisher(registry, inserter)
+
+	var nilMap map[string]string
+	for _, payload := range []any{nil, nilMap, (*struct{})(nil)} {
+		err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			_, err := publisher.Publish(t.Context(), tx, events.Event{Type: "x", Payload: payload})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var odd int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM events.outbox WHERE payload <> '{}'").Scan(&odd); err != nil {
+		t.Fatal(err)
+	}
+	if odd != 0 {
+		t.Errorf("%d payloads stored as something other than {}", odd)
+	}
+}
