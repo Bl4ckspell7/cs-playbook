@@ -52,13 +52,14 @@ func newMigrateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// goose stores the time without a zone, in the database's time zone, so it is printed as is.
 				tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-				_, _ = fmt.Fprintln(tw, "VERSION\tSTATE\tAPPLIED\tFILE")
+				_, _ = fmt.Fprintln(tw, "VERSION\tSTATE\tAPPLIED (DATABASE TIME)\tFILE")
 				pending := false
 				for _, s := range statuses {
 					applied := "-"
 					if !s.AppliedAt.IsZero() {
-						applied = s.AppliedAt.UTC().Format(time.RFC3339)
+						applied = s.AppliedAt.Format(time.DateTime)
 					}
 					pending = pending || s.State != goose.StateApplied
 					_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\n", s.Source.Version, s.State, applied, s.Source.Path)

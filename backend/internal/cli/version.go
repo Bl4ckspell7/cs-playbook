@@ -19,8 +19,10 @@ func newVersionCmd(version, commit, date string) *cobra.Command {
 	}
 }
 
-// versionLine fills in commit and date from the VCS build info when ldflags didn't set them.
+// versionLine fills in the commit from the VCS build info when ldflags didn't set it. Without a build
+// date it shows the commit time instead, labelled as such.
 func versionLine(version, commit, date string) string {
+	when := "built " + date
 	if info, ok := debug.ReadBuildInfo(); ok {
 		modified := false
 		for _, s := range info.Settings {
@@ -31,7 +33,7 @@ func versionLine(version, commit, date string) string {
 				}
 			case "vcs.time":
 				if date == "" {
-					date = s.Value
+					when = "committed " + s.Value
 				}
 			case "vcs.modified":
 				modified = s.Value == "true"
@@ -44,8 +46,8 @@ func versionLine(version, commit, date string) string {
 	if commit == "" {
 		commit = "unknown"
 	}
-	if date == "" {
-		date = "unknown"
+	if when == "built " {
+		when = "build date unknown"
 	}
-	return fmt.Sprintf("cs-playbook %s (commit %s, built %s, %s)", version, commit, date, goruntime.Version())
+	return fmt.Sprintf("cs-playbook %s (commit %s, %s, %s)", version, commit, when, goruntime.Version())
 }
