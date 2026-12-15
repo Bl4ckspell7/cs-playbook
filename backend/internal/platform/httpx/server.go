@@ -16,6 +16,12 @@ import (
 // contexts are cancelled and their connections closed.
 const ShutdownTimeout = 15 * time.Second
 
+// ErrShutdownTimeout means requests were still running when ShutdownTimeout ran out. They may still
+// hold database connections, so the caller should exit rather than wait for them.
+var ErrShutdownTimeout = errors.New("http server: requests still running after the shutdown timeout")
+
+var shutdownTimeout = ShutdownTimeout // tests shorten it
+
 // Serve runs handler on ln until ctx is cancelled, then shuts down gracefully.
 func Serve(ctx context.Context, ln net.Listener, handler http.Handler, logger *slog.Logger) error {
 	// Request contexts outlive the stop signal, so in-flight requests can finish; hardStop ends them.
@@ -42,12 +48,12 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler, logger *s
 	}
 
 	logger.Info("http server shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		// Requests still running: cancel them so they release their database connections.
 		hardStop()
-		return errors.Join(fmt.Errorf("http server shutdown: %w", err), srv.Close())
+		return errors.Join(ErrShutdownTimeout, err, srv.Close())
 	}
 	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("http server: %w", err)

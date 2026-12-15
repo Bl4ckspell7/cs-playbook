@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,25 +19,34 @@ func newServeCmd() *cobra.Command {
 		Short: "Run the web server",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := cmd.Context()
 			rt, closeRT, err := setup(cmd, "cs-playbook serve")
 			if err != nil {
 				return err
 			}
-			defer closeRT()
-			if err := migrate.RequireCurrent(ctx, rt.pool, rt.logger); err != nil {
+			err = serve(cmd.Context(), rt)
+			if errors.Is(err, httpx.ErrShutdownTimeout) {
+				// Requests that ignore cancellation still hold connections, and closing the pool would
+				// wait for them; exit instead.
 				return err
 			}
-
-			mux := http.NewServeMux()
-			httpx.RegisterHealth(mux, rt.pool, rt.logger)
-			handler := httpx.Chain(mux, httpx.RequestID, httpx.AccessLog(rt.logger), httpx.Recover(rt.logger))
-
-			ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", rt.cfg.HTTPAddr)
-			if err != nil {
-				return fmt.Errorf("listen on %s: %w", rt.cfg.HTTPAddr, err)
-			}
-			return httpx.Serve(ctx, ln, handler, rt.logger)
+			closeRT()
+			return err
 		},
 	}
+}
+
+func serve(ctx context.Context, rt *runtime) error {
+	if err := migrate.RequireCurrent(ctx, rt.pool, rt.logger); err != nil {
+		return err
+	}
+
+	mux := http.NewServeMux()
+	httpx.RegisterHealth(mux, rt.pool, rt.logger)
+	handler := httpx.Chain(mux, httpx.RequestID, httpx.AccessLog(rt.logger), httpx.Recover(rt.logger))
+
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", rt.cfg.HTTPAddr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", rt.cfg.HTTPAddr, err)
+	}
+	return httpx.Serve(ctx, ln, handler, rt.logger)
 }
