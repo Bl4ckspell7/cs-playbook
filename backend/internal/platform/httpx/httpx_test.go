@@ -121,6 +121,9 @@ func TestRecoverAndAccessLog(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("panic gave status %d, want 500", rec.Code)
 	}
+	if p := decodeProblem(t, rec); p.Status != 500 || p.RequestID != rec.Header().Get(RequestIDHeader) || p.Detail != "" {
+		t.Errorf("panic answered %+v, want a 500 problem with the request id and no detail", p)
+	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/teapot", nil))
 
