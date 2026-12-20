@@ -1,0 +1,6 @@
+node_modules
+/.svelte-kit
+/build
+/src/lib/paraglide
+/project.inlang/cache
+vite.config.ts.timestamp-*

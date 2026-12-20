@@ -7,6 +7,7 @@
     "docker-compose",
     "dockerfile",
     "bun",
+    "nodenv",
     "custom.regex"
   ],
   "minimumReleaseAge": "5 days",
@@ -98,6 +99,19 @@
       "description": "The github-actions manager reads renovate-version too, but keeps the digest in the version and never finds an update. The custom manager above tracks the image.",
       "matchManagers": ["github-actions"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate"],
+      "enabled": false
+    },
+    {
+      "description": "Bun (packageManager in web/package.json, which CI installs) and the types of its APIs move together.",
+      "matchManagers": ["bun"],
+      "matchPackageNames": ["bun", "@types/bun"],
+      "groupName": "bun"
+    },
+    {
+      "description": "openapi-typescript prints through TypeScript's classic JS API, which TypeScript 7 no longer has: its tools package stays on TypeScript 6 until it supports 7.",
+      "matchFileNames": ["web/tools/api-types/package.json"],
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
       "enabled": false
     },
     {

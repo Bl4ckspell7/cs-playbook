@@ -1,0 +1,10 @@
+/* Order from handoff README: Tailwind, then the fonts, then the theme. */
+@import "tailwindcss";
+@import "./lib/design/fonts/fonts.css";
+@import "./lib/design/theme.css";
+
+@layer base {
+  body {
+    min-height: 100dvh;
+  }
+}

@@ -17,6 +17,7 @@ endif
 
 OAPI_CONFIG := backend/internal/api/apigen/oapi-codegen.yaml
 OAPI_OUT    := backend/internal/api/apigen/api.gen.go
+API_TYPES   := web/src/lib/api/schema.d.ts
 
 PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/testutil/pgtest/pgtest.go)
 
@@ -24,32 +25,50 @@ PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/t
 DEV_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/cs_playbook?sslmode=disable
 DEV_COMPOSE      := $(ENGINE) compose -f deploy/compose.dev.yml
 
-.PHONY: help build gen test test-unit test-clean pull-test-image lint fmt vet tidy check-gen dev-db dev-db-down dev-migrate dev-serve dev-worker clean
+.PHONY: help build build-go gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet tidy \
+	check-gen check-gen-go check-gen-web web-install web-build web-check web-dev \
+	dev dev-db dev-db-down dev-migrate dev-serve dev-worker clean
 
 ## help: list targets
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## //'
 
-## build: compile the binary into ./bin
-build:
+## build: compile the binary, with the web app inside, into ./bin
+build: web-build
+	CGO_ENABLED=0 go build -tags embedui -trimpath -ldflags="$(LDFLAGS)" -o $(BINARY) ./backend/cmd/cs-playbook
+
+## build-go: compile the binary without the web app (no Bun or Node needed)
+build-go:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o $(BINARY) ./backend/cmd/cs-playbook
 
-## gen: regenerate the API server (from api/openapi.yaml) and the query code
-gen:
+## gen: regenerate the API server and the web app's API types (from api/openapi.yaml) and the query code
+gen: gen-go gen-web
+
+## gen-go: regenerate only the Go code (no Bun needed)
+gen-go:
 	go tool oapi-codegen -config $(OAPI_CONFIG) api/openapi.yaml > $(OAPI_OUT).tmp \
 		&& mv $(OAPI_OUT).tmp $(OAPI_OUT) || { rm -f $(OAPI_OUT).tmp; exit 1; }
 	go tool sqlc generate
 
-## check-gen: fail if the generated code on disk differs from what the generators would write
-check-gen:
+gen-web:
+	cd web && bun run --silent gen:api > ../$(API_TYPES).tmp \
+		&& mv ../$(API_TYPES).tmp ../$(API_TYPES) || { rm -f ../$(API_TYPES).tmp; exit 1; }
+
+## check-gen: fail if generated code on disk differs from what the generators would write
+check-gen: check-gen-go check-gen-web
+
+check-gen-go:
 	go tool oapi-codegen -config $(OAPI_CONFIG) api/openapi.yaml | diff -u $(OAPI_OUT) -
 	go tool sqlc diff
 
-## test: run every test with the race detector (integration tests need podman, or ENGINE=docker)
+check-gen-web:
+	cd web && bun run --silent gen:api | diff -u ../$(API_TYPES) -
+
+## test: run every Go test with the race detector (integration tests need podman, or ENGINE=docker)
 test: pull-test-image
 	$(TEST_ENV) go test -race ./...
 
-## test-unit: run only the tests that need no container engine
+## test-unit: run only the Go tests that need no container engine
 test-unit:
 	go test -race -short ./...
 
@@ -78,6 +97,27 @@ vet:
 tidy:
 	go mod tidy
 
+## web-install: install the web app's packages, and the API type generator's
+web-install:
+	cd web && bun install --frozen-lockfile
+	cd web/tools/api-types && bun install --frozen-lockfile
+
+## web-build: build the web app into web/build
+web-build:
+	cd web && bun run build
+
+## web-check: type check (TypeScript and Svelte), lint, formatting and unit tests of the web app
+web-check:
+	cd web && bun check && bun run lint && bun fmt --no-script --check && bun test
+
+## web-dev: run the web app on :5173 with Vite; it sends /api to dev-serve on :8080
+web-dev:
+	cd web && bun run dev
+
+## dev: start Postgres, migrate, then run the Go server and Vite side by side (Ctrl-C stops both)
+dev: dev-db dev-migrate
+	$(MAKE) -j2 dev-serve web-dev
+
 ## dev-db: start the local Postgres
 dev-db:
 	$(DEV_COMPOSE) up -d --wait
@@ -100,4 +140,4 @@ dev-worker:
 
 ## clean: remove build output
 clean:
-	rm -rf bin coverage.out
+	rm -rf bin coverage.out web/build

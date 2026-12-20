@@ -1,0 +1,174 @@
+/* cs-playbook · Tailwind CSS 4 theme · generated from the design canvas.
+   Import once: @import "./theme.css"; after @import "tailwindcss";
+   Theme switch: <html data-theme="dark"> or "light". Without the attribute the OS setting decides. */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.4;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.4;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.3;
+  --text-xl: 1.75rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 2.125rem;
+  --text-2xl--line-height: 1.15;
+  --text-display: 4rem;
+  --text-display--line-height: 1.0;
+  --tracking-label: 0.08em;
+  --tracking-heading: 0.12em;
+  --tracking-status: 0.04em;
+  --tracking-segmented: 0.06em;
+  --radius-xs: 2px;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --color-p1: #4C9BFF;
+  --color-p2: #3DBE7A;
+  --color-p3: #E8C547;
+  --color-p4: #F08A3C;
+  --color-p5: #A78BFA;
+  --color-on-roster: #0F1011;
+}
+
+/* Semantic colours point at runtime variables so one class works in both themes. */
+@theme inline {
+  --color-ground: var(--cp-ground);
+  --color-surface: var(--cp-surface);
+  --color-raised: var(--cp-raised);
+  --color-line: var(--cp-line);
+  --color-line-strong: var(--cp-line-strong);
+  --color-line-control: var(--cp-line-control);
+  --color-ink: var(--cp-ink);
+  --color-ink-muted: var(--cp-ink-muted);
+  --color-marker: var(--cp-marker);
+  --color-marker-ink: var(--cp-marker-ink);
+  --color-side-t: var(--cp-side-t);
+  --color-on-side-t: var(--cp-on-side-t);
+  --color-side-ct: var(--cp-side-ct);
+  --color-warning: var(--cp-warning);
+  --color-inverse: var(--cp-inverse);
+  --color-on-inverse: var(--cp-on-inverse);
+  --color-util-smoke: var(--cp-util-smoke);
+  --color-util-flash: var(--cp-util-flash);
+  --color-util-molotov: var(--cp-util-molotov);
+  --color-util-he: var(--cp-util-he);
+  --color-util-decoy: var(--cp-util-decoy);
+  --color-util-glyph: var(--cp-util-glyph);
+  --shadow-pop: var(--cp-shadow-pop);
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --cp-ground: #0F1011;
+  --cp-surface: #16171A;
+  --cp-raised: #1E2023;
+  --cp-line: #2C2E33;
+  --cp-line-strong: #43464C;
+  --cp-line-control: #6B6F76;
+  --cp-ink: #ECEDEE;
+  --cp-ink-muted: #A6A9AE;
+  --cp-marker: #FF3EC8;
+  --cp-marker-ink: #FF7AD9;
+  --cp-side-t: #E3A84B;
+  --cp-on-side-t: #0F1011;
+  --cp-side-ct: #73A9FF;
+  --cp-warning: #FF7A6B;
+  --cp-inverse: #ECEDEE;
+  --cp-on-inverse: #0F1011;
+  --cp-util-smoke: #C9CDD3;
+  --cp-util-flash: #FFF0A3;
+  --cp-util-molotov: #FF7A45;
+  --cp-util-he: #FF5A5F;
+  --cp-util-decoy: #9AA3AE;
+  --cp-util-glyph: #0F1011;
+  --cp-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --cp-ground: #ECEBE6;
+  --cp-surface: #F7F6F2;
+  --cp-raised: #FFFFFF;
+  --cp-line: #D4D2CA;
+  --cp-line-strong: #ABA89F;
+  --cp-line-control: #85827A;
+  --cp-ink: #16171A;
+  --cp-ink-muted: #55575C;
+  --cp-marker: #C8108F;
+  --cp-marker-ink: #BE0E88;
+  --cp-side-t: #8F620E;
+  --cp-on-side-t: #F7F6F2;
+  --cp-side-ct: #2457B5;
+  --cp-warning: #B3261E;
+  --cp-inverse: #16171A;
+  --cp-on-inverse: #F7F6F2;
+  --cp-util-smoke: #6B7280;
+  --cp-util-flash: #9A7B00;
+  --cp-util-molotov: #C2410C;
+  --cp-util-he: #C81E3A;
+  --cp-util-decoy: #5B6472;
+  --cp-util-glyph: #FFFFFF;
+  --cp-shadow-pop: 0 12px 32px rgba(22, 23, 26, 0.16);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --cp-ground: #ECEBE6;
+    --cp-surface: #F7F6F2;
+    --cp-raised: #FFFFFF;
+    --cp-line: #D4D2CA;
+    --cp-line-strong: #ABA89F;
+    --cp-line-control: #85827A;
+    --cp-ink: #16171A;
+    --cp-ink-muted: #55575C;
+    --cp-marker: #C8108F;
+    --cp-marker-ink: #BE0E88;
+    --cp-side-t: #8F620E;
+    --cp-on-side-t: #F7F6F2;
+    --cp-side-ct: #2457B5;
+    --cp-warning: #B3261E;
+    --cp-inverse: #16171A;
+    --cp-on-inverse: #F7F6F2;
+    --cp-util-smoke: #6B7280;
+    --cp-util-flash: #9A7B00;
+    --cp-util-molotov: #C2410C;
+    --cp-util-he: #C81E3A;
+    --cp-util-decoy: #5B6472;
+    --cp-util-glyph: #FFFFFF;
+    --cp-shadow-pop: 0 12px 32px rgba(22, 23, 26, 0.16);
+  }
+}
+
+@layer base {
+  html { background: var(--cp-ground); color: var(--cp-ink); font-family: var(--font-sans); }
+  :focus-visible { outline: 2px solid var(--cp-marker); outline-offset: 2px; }
+  input, textarea, [contenteditable] { caret-color: var(--cp-marker); }
+  ::selection { background: color-mix(in srgb, var(--cp-marker) 35%, transparent); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+/* Field Manual pieces that are easier as classes than as utility strings. */
+@layer components {
+  .cp-label { font-family: var(--font-mono); font-size: 11px; line-height: 1.4; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--cp-ink-muted); }
+  .cp-heading { font-family: var(--font-mono); font-size: 11px; line-height: 1.4; font-weight: 500; letter-spacing: var(--tracking-heading);
+                 text-transform: uppercase; color: var(--cp-ink-muted); padding-bottom: 8px; border-bottom: 1px solid var(--cp-line-strong); }
+  .cp-spec { font-family: var(--font-mono); font-size: 11.5px; line-height: 1.35; color: var(--cp-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-side-t { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; box-sizing: border-box;
+               background: var(--cp-side-t); color: var(--cp-on-side-t); font: 600 11px/1 var(--font-mono);
+               clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px); }
+  .cp-side-ct { display: inline-grid; place-items: center; min-width: 28px; height: 20px; padding: 0 6px; box-sizing: border-box;
+                border: 1.5px solid var(--cp-side-ct); border-radius: 10px; color: var(--cp-side-ct); font: 600 11px/1 var(--font-mono); }
+}

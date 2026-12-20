@@ -33,7 +33,7 @@ jobs:
         run: go mod tidy -diff
 
       - name: Check that the generated code is current
-        run: make check-gen
+        run: make check-gen-go
 
       # Also checks formatting (gofmt, goimports) through the formatters in .golangci.yml.
       - name: Run golangci-lint
@@ -58,6 +58,46 @@ jobs:
       # Integration tests start Postgres through the runner's Docker.
       - name: Run tests
         run: go test -race ./...
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version comes from packageManager in web/package.json.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: web/package.json
+          no-cache: true
+
+      # SvelteKit and Svelte's type checking use TypeScript 7's JS API, which needs Node, not Bun.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install packages
+        run: make web-install
+
+      - name: Check that the API types are current
+        run: make check-gen-web
+
+      - name: Check the web app
+        run: make web-check
+
+      # Builds the web app and a binary that carries it, as a release does.
+      - name: Build the binary with the web app
+        run: make build
 
   workflows:
     name: Check workflows

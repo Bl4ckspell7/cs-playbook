@@ -13,6 +13,8 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/migrate"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/webui"
+	"github.com/Bl4ckspell7/cs-playbook/web"
 )
 
 func newServeCmd(build buildinfo.Info) *cobra.Command {
@@ -49,7 +51,15 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 	mux := http.NewServeMux()
 	httpx.RegisterHealth(mux, rt.pool, rt.logger)
 	mux.Handle("/api/", apiHandler)
-	handler := httpx.Chain(mux, httpx.RequestID, httpx.AccessLog(rt.logger), httpx.Recover(rt.logger))
+	if files, ok := web.Files(); ok {
+		ui, err := webui.New(files)
+		if err != nil {
+			return err
+		}
+		mux.Handle("/", ui)
+	}
+	handler := httpx.Chain(mux,
+		httpx.RequestID, httpx.SecurityHeaders, httpx.AccessLog(rt.logger), httpx.Recover(rt.logger))
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", rt.cfg.HTTPAddr)
 	if err != nil {
