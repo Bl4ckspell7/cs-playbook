@@ -1,0 +1,12 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    // $app/types is SvelteKit's; bun gives the tests bun:test.
+    "types": ["$app/types", "bun"]
+  },
+  // TypeScript 7 type-checks .svelte files through Svelte's content mapper (bun check --runExternalCode).
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  "include": ["src", "vite.config.ts"]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "cs-playbook-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "prepare": "svelte-kit sync && bun run i18n || echo ''",
+    "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy localStorage preferredLanguage baseLocale --no-emit-readme --silent",
+    "check": "bun run i18n && svelte-kit sync && bun check --no-script --runExternalCode --no-follow-imports $(find src -name '*.ts' -not -path '*/paraglide/*' -o -name '*.svelte') vite.config.ts && svelte-check --tsconfig ./tsconfig.json --diagnostic-sources svelte --fail-on-warnings",
+    "lint": "bun lint --no-script --type-aware --max-warnings 0",
+    "fmt": "bun fmt --no-script",
+    "gen:api": "bun run --cwd tools/api-types gen"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^3.5.1",
+    "@inlang/plugin-message-format": "^4.6.4",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/ts-content-mapper": "^0.2.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/svelte-query": "^6.4.12",
+    "@types/bun": "^1.5.0",
+    "bits-ui": "^2.24.3",
+    "openapi-fetch": "^0.17.0",
+    "svelte": "^5.62.0",
+    "svelte-check": "^4.8.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "7.1.2",
+    "vite": "^8.4.4"
+  }
+}

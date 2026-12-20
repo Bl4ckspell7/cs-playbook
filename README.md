@@ -9,3 +9,5 @@ cs-playbook is not affiliated with or endorsed by Valve. Counter-Strike is a tra
 ## Licence
 
 GPL-3.0, see [LICENSE](LICENSE).
+
+The app uses [IBM Plex Sans and IBM Plex Mono](https://github.com/IBM/plex) under the SIL Open Font License 1.1 (see `web/src/lib/design/fonts/`). The cs-playbook logo is drawn from Plex glyphs.
