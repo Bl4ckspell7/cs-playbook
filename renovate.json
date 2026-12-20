@@ -89,6 +89,12 @@
       "groupName": "go tools"
     },
     {
+      "description": "The oapi-codegen generator, its runtime and validation middleware, and the kin-openapi parser they share move together: a new generator can need a newer runtime. The generated file names the generator's version, so such a PR needs a make gen commit.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/oapi-codegen/**", "github.com/getkin/kin-openapi"],
+      "groupName": "oapi-codegen"
+    },
+    {
       "description": "The github-actions manager reads renovate-version too, but keeps the digest in the version and never finds an update. The custom manager above tracks the image.",
       "matchManagers": ["github-actions"],
       "matchDepNames": ["ghcr.io/renovatebot/renovate"],
