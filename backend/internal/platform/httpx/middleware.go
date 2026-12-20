@@ -72,7 +72,7 @@ func Recover(logger *slog.Logger) Middleware {
 				if rec.wroteHeader {
 					panic(http.ErrAbortHandler)
 				}
-				http.Error(rec, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				WriteProblem(rec, r, http.StatusInternalServerError, "")
 			}()
 			next.ServeHTTP(rec, r)
 		})

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/config"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/db"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/logging"
@@ -27,7 +28,8 @@ func Execute(version, commit, date string) int {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCmd(), newWorkerCmd(), newMigrateCmd(), newVersionCmd(version, commit, date))
+	build := buildinfo.Resolve(version, commit, date)
+	root.AddCommand(newServeCmd(build), newWorkerCmd(), newMigrateCmd(), newVersionCmd(build))
 
 	// SIGTERM is how Quadlet, systemd and Docker stop the process; both signals start a graceful stop.
 	// Once one arrived, the handler goes, so a second Ctrl-C kills a stop that takes too long.

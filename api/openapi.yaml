@@ -1,0 +1,111 @@
+openapi: 3.1.1
+info:
+  title: cs-playbook API
+  version: "1"
+  description: |
+    The API the cs-playbook web app is built on. Every error is an RFC 9457 problem
+    (`application/problem+json`) whose `requestId` matches the `X-Request-Id` response header.
+  license:
+    name: GPL-3.0-only
+    identifier: GPL-3.0-only
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+tags:
+  - name: meta
+    description: Facts about this instance.
+  - name: identity
+    description: Accounts and sign-in.
+paths:
+  /meta:
+    get:
+      operationId: getMeta
+      summary: Instance facts
+      tags: [meta]
+      security: []
+      responses:
+        "200":
+          description: The instance's version and build.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meta"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me:
+    get:
+      operationId: getMe
+      summary: The signed-in account
+      tags: [identity]
+      responses:
+        "200":
+          description: The account the session belongs to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-csp_session
+  responses:
+    Problem:
+      description: An RFC 9457 problem.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, requestId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifies the problem; `about:blank` when the status says it all.
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: What went wrong in this case, written for the user.
+        instance:
+          type: string
+          format: uri-reference
+        requestId:
+          type: string
+          description: Matches the `X-Request-Id` response header and the server log.
+    Meta:
+      type: object
+      required: [version, commit, builtAt]
+      properties:
+        version:
+          type: string
+        commit:
+          type: string
+          description: The commit the server was built from, `unknown` if it doesn't know.
+        builtAt:
+          type: [string, "null"]
+          format: date-time
+    Account:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string

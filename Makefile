@@ -14,6 +14,10 @@ ifeq ($(ENGINE),podman)
 # testcontainers speaks the Docker API, which podman serves on its own socket.
 TEST_ENV = DOCKER_HOST=unix://$$(podman info --format '{{.Host.RemoteSocket.Path}}')
 endif
+
+OAPI_CONFIG := backend/internal/api/apigen/oapi-codegen.yaml
+OAPI_OUT    := backend/internal/api/apigen/api.gen.go
+
 PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/testutil/pgtest/pgtest.go)
 
 # Matches deploy/compose.dev.yml; local-only credentials.
@@ -30,12 +34,15 @@ help:
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o $(BINARY) ./backend/cmd/cs-playbook
 
-## gen: regenerate the sqlc query code
+## gen: regenerate the API server (from api/openapi.yaml) and the query code
 gen:
+	go tool oapi-codegen -config $(OAPI_CONFIG) api/openapi.yaml > $(OAPI_OUT).tmp \
+		&& mv $(OAPI_OUT).tmp $(OAPI_OUT) || { rm -f $(OAPI_OUT).tmp; exit 1; }
 	go tool sqlc generate
 
-## check-gen: fail if the generated code on disk differs from what sqlc would write
+## check-gen: fail if the generated code on disk differs from what the generators would write
 check-gen:
+	go tool oapi-codegen -config $(OAPI_CONFIG) api/openapi.yaml | diff -u $(OAPI_OUT) -
 	go tool sqlc diff
 
 ## test: run every test with the race detector (integration tests need podman, or ENGINE=docker)
