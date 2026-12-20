@@ -1,0 +1,10 @@
+# make gen writes the output (stdout) to api.gen.go; make check-gen diffs it against that file.
+package: apigen
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+compatibility:
+  # Enum constants carry their type's name (ThemeDark), so two enums can't collide.
+  always-prefix-enum-values: true

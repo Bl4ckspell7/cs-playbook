@@ -33,7 +33,7 @@ jobs:
         run: go mod tidy -diff
 
       - name: Check that the generated code is current
-        run: go tool sqlc diff
+        run: make check-gen
 
       # Also checks formatting (gofmt, goimports) through the formatters in .golangci.yml.
       - name: Run golangci-lint
