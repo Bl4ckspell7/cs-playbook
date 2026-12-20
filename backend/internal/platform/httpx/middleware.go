@@ -25,6 +25,17 @@ func Chain(h http.Handler, mw ...Middleware) http.Handler {
 	return h
 }
 
+// SecurityHeaders sets the headers every response needs, whichever handler answers. The web app's
+// page adds its content security policy; HSTS waits until the public URL is configured.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // RequestIDHeader carries the request id in the response.
 const RequestIDHeader = "X-Request-Id"
 
