@@ -1,0 +1,14 @@
+{
+  "name": "cs-playbook-api-types",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generates web/src/lib/api/schema.d.ts. openapi-typescript prints through TypeScript's classic JS API, which TypeScript 7 no longer has, so it gets its own TypeScript 6 here.",
+  "scripts": {
+    "gen": "openapi-typescript ../../../api/openapi.yaml"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3"
+  }
+}
