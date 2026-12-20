@@ -7,6 +7,7 @@
     "types": ["$app/types", "bun"]
   },
   // TypeScript 7 type-checks .svelte files through Svelte's content mapper (bun check --runExternalCode).
-  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
+  // Only our own: mapped, a library's .svelte source would beat its .svelte.d.ts (sveltejs/language-tools#3324).
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }],
   "include": ["src", "vite.config.ts"]
 }

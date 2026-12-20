@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "prepare": "svelte-kit sync && bun run i18n || echo ''",
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy localStorage preferredLanguage baseLocale --no-emit-readme --silent",
-    "check": "bun run i18n && svelte-kit sync && bun check --no-script --runExternalCode --no-follow-imports $(find src -name '*.ts' -not -path '*/paraglide/*' -o -name '*.svelte') vite.config.ts && svelte-check --tsconfig ./tsconfig.json --diagnostic-sources svelte --fail-on-warnings",
+    "check": "bun run i18n && svelte-kit sync && bun check --no-script --runExternalCode && svelte-check --tsconfig ./tsconfig.json --diagnostic-sources svelte --fail-on-warnings",
     "lint": "bun lint --no-script --type-aware --max-warnings 0",
     "fmt": "bun fmt --no-script",
     "gen:api": "bun run --cwd tools/api-types gen"
