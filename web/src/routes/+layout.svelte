@@ -1,0 +1,38 @@
+<script lang="ts">
+  import "../app.css";
+  import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import { isClientError, isUnauthorized, signInHref } from "#lib/api/auth.js";
+  import Frame from "#lib/frame/Frame.svelte";
+  import { getLocale } from "#lib/paraglide/runtime.js";
+  import { applyTheme, theme } from "#lib/settings/theme.svelte.js";
+
+  let { children }: { children: Snippet } = $props();
+
+  const queryClient = new QueryClient({
+    queryCache: new QueryCache({
+      // A 401 from any query but `me` means the session is gone: sign in again, then come back.
+      onError: (error) => {
+        if (isUnauthorized(error)) {
+          void goto(signInHref(page.url));
+        }
+      },
+    }),
+    defaultOptions: {
+      queries: { retry: (failures, error) => !isClientError(error) && failures < 2 },
+    },
+  });
+
+  $effect(() => applyTheme(theme.choice));
+  $effect(() => {
+    document.documentElement.lang = getLocale();
+  });
+</script>
+
+<QueryClientProvider client={queryClient}>
+  <Frame>
+    {@render children()}
+  </Frame>
+</QueryClientProvider>
