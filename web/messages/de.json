@@ -51,5 +51,9 @@
   "cancel": "Abbrechen",
   "sheet_expand": "Aufklappen",
   "sheet_expand_full": "Ganz aufklappen",
-  "sheet_collapse": "Zuklappen"
+  "sheet_collapse": "Zuklappen",
+  "flag_outdated": "Veraltet",
+  "flag_featured": "Empfohlen",
+  "flag_copy_of": "Kopie von {name}",
+  "breadcrumb": "Navigationspfad"
 }

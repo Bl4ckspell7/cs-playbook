@@ -51,5 +51,9 @@
   "cancel": "Cancel",
   "sheet_expand": "Expand",
   "sheet_expand_full": "Expand fully",
-  "sheet_collapse": "Collapse"
+  "sheet_collapse": "Collapse",
+  "flag_outdated": "Outdated",
+  "flag_featured": "Featured",
+  "flag_copy_of": "Copy of {name}",
+  "breadcrumb": "Breadcrumb"
 }
