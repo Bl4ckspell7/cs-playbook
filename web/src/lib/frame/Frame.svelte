@@ -1,26 +1,24 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { innerWidth } from "svelte/reactivity/window";
   import { m } from "#lib/paraglide/messages.js";
-  import { overlay } from "#lib/settings/overlay.svelte.js";
   import BottomTabBar from "./BottomTabBar.svelte";
   import DesktopTopBar from "./DesktopTopBar.svelte";
   import OverlayHeader from "./OverlayHeader.svelte";
   import PhoneTopBar from "./PhoneTopBar.svelte";
+  import { frame } from "./variant.svelte.js";
 
   let { children }: { children: Snippet } = $props();
 
-  // Handoff 03: the phone frame below 1024 px; overlay mode wins at any width.
-  const variant = $derived(
-    overlay.active
-      ? "overlay"
-      : (innerWidth.current ?? window.innerWidth) < 1024
-        ? "phone"
-        : "desktop",
-  );
+  const variant = $derived(frame.variant);
+
+  // On <html>, not on this div: bits-ui portals menus and sheets to <body>, and the roomy: and
+  // phone: variants in app.css size them by this attribute too.
+  $effect(() => {
+    document.documentElement.dataset.frame = variant;
+  });
 </script>
 
-<div data-frame={variant} class="flex min-h-dvh flex-col">
+<div class="flex min-h-dvh flex-col">
   <a
     href="#main"
     class="bg-raised text-ink sr-only z-50 px-3 py-2 text-base focus:not-sr-only focus:fixed focus:top-2 focus:left-2"

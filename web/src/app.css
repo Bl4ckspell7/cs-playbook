@@ -3,6 +3,11 @@
 @import "./lib/design/fonts/fonts.css";
 @import "./lib/design/theme.css";
 
+/* Handoff 02: every control is 44 px in the phone frame and in overlay mode (`h-10 roomy:h-11`).
+   Frame.svelte sets data-frame on <html>. */
+@custom-variant roomy (&:where([data-frame="phone"] *, [data-frame="overlay"] *));
+@custom-variant phone (&:where([data-frame="phone"] *));
+
 @layer base {
   body {
     min-height: 100dvh;
