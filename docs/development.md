@@ -9,6 +9,7 @@ make web-install   # once, and after a pull that changed web/bun.lock
 make dev           # Postgres, migrations, then the Go server on :8080 and Vite on :5173
 make dev-worker    # background jobs, in another terminal
 make dev-bootstrap # the link that makes the first admin of the dev database
+make dev-reset-password ARGS=<username> # a link that sets a new password for an account
 make test          # Go tests; integration tests start their own Postgres container
 make test-unit     # only the Go tests that need no container engine
 make web-check     # web app: types, Svelte warnings, lint, formatting, unit tests
@@ -49,12 +50,12 @@ To add an operation:
 2. Implement the method in the module's handler set, which `api.Server` embeds.
 3. Test it through [apitest](../backend/internal/testutil/apitest), which checks every response against the spec.
 
-Requests are validated against the spec before a handler runs. Request bodies are capped at 1 MiB (413 beyond), and an operation without a request body never has one read. A handler returns `apperr` errors for failures the user can act on: they become 400, 401, 403, 404 or 409. Any other error becomes a 500 whose cause only the log sees. Every error response is an RFC 9457 problem (`application/problem+json`) with the request id.
+Requests are validated against the spec before a handler runs. Request bodies are capped at 1 MiB (413 beyond), and an operation without a request body never has one read. A handler returns `apperr` errors for failures the user can act on: they become 400, 401, 403, 404, 409, 410 or 429 (with `Retry-After`). Any other error becomes a 500 whose cause only the log sees. Every error response is an RFC 9457 problem (`application/problem+json`) with the request id; a broken rule the web app words itself also names it in `code` (`password-short`, …).
 
 A test checks the spec's conventions:
 
 - every operation has an `operationId`, a tag and `default: {$ref: "#/components/responses/Problem"}`
-- error responses use that Problem response
+- error responses use that Problem response; a 429 uses `TooManyRequests`, the same with `Retry-After`
 - enums are `type: string` with `enum` (a `oneOf` of `const` values generates a struct)
 - nullable values are `type: [T, "null"]`
 - property names are camelCase
@@ -79,7 +80,15 @@ The Go server sends the app's page with a content security policy. It allows the
 
 Sign-up is by invite only. `cs-playbook bootstrap` prints a link, valid once for an hour, that makes the first admin; admins then create invites on `/admin/invites`. Each invite link is shown once: only its SHA-256 is stored, as for sessions.
 
-A sign-in starts with `POST /api/v1/sign-in/{provider}`, which sets a sign-in cookie and answers with where to send the browser. The provider sends it back to `/auth/{provider}/callback`, which signs in a known login and returns to the page it started from, sends a new person with a valid invite to `/sign-up`, or shows `/sign-in?problem=…`. Each provider implements `LoginProvider` in the identity module's `app` package.
+**Passwords** work on every instance: `POST /api/v1/session` signs in, and an invite link offers "Sign up with a password" (`POST /api/v1/invites/{code}/accounts`).
+
+- **Rules:** 12 to 256 characters of the NFKC form, no composition rules; not one of the most used passwords (the bundled list in `adapters/commonpw`, which `make common-passwords` downloads again), and without the username or the app's name. Hashed with argon2id at OWASP's parameters, at most 4 hashes at a time; a hash made with older parameters is replaced at the next sign-in.
+- **Wrong answers** never tell whether a username exists: an unknown username, an account without a password and a wrong password get the same 401, each after one hash.
+- **Slowing down:** attempts count per username and per client address (an IPv6 address by its /64), before the password is checked, so parallel ones see each other; a successful one is taken back. A username gets 5 free attempts, an address 100; then each one blocks the key for 1 s, doubling up to 15 minutes (username) or an hour (address), and the counts reset an hour after the last attempt. Every transaction locks the throttle rows before the password's. Behind a reverse proxy, set `CSP_TRUSTED_PROXIES`, or every client counts as the proxy.
+- **Recovery codes:** 10 at sign-up, shown once and stored as SHA-256. `/recover` sets a new password with one, which uses it up and signs the account out everywhere.
+- **Reset links:** `cs-playbook reset-password <username>` prints a link that sets a new password once, within 24 hours, signs the account out everywhere and replaces its recovery codes. The token sits in the link's fragment (`/reset#…`) and travels in request bodies, so no access log keeps it.
+
+A sign-in with a provider starts with `POST /api/v1/sign-in/{provider}`, which sets a sign-in cookie and answers with where to send the browser. The provider sends it back to `/auth/{provider}/callback`, which signs in a known login and returns to the page it started from, sends a new person with a valid invite to `/sign-up`, or shows `/sign-in?problem=…`. Each provider implements `LoginProvider` in the identity module's `app` package.
 
 - **Dev sign-in:** `make dev-serve` and the end-to-end tests build with `-tags devlogin`, which adds a provider that signs in as whatever name is typed. Nothing else imports it, so a release binary doesn't contain it; the server warns at start when it is on.
 - **Cookies:** over HTTPS `__Host-csp_session` and `__Host-csp_signin` (Secure, HttpOnly, SameSite=Lax). Over plain HTTP, which is only for development, they lose Secure and the prefix (`csp_session`), and the server warns at start.
@@ -96,7 +105,8 @@ All settings are `CSP_*` environment variables; an unknown one is an error. Secr
 | `CSP_HTTP_ADDR` | `:8080` | listen address of `serve` |
 | `CSP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `CSP_LOG_FORMAT` | `json` | `json` or `text` |
-| `CSP_PUBLIC_URL` | required by `serve` and `bootstrap` | where people open the app, e.g. `https://cs.example.org`: links, cookies, and HSTS over HTTPS |
+| `CSP_PUBLIC_URL` | required by `serve`, `bootstrap` and `reset-password` | where people open the app, e.g. `https://cs.example.org`: links, cookies, and HSTS over HTTPS |
+| `CSP_TRUSTED_PROXIES` | none | comma-separated addresses and networks (`10.89.0.0/24`) of reverse proxies whose `X-Forwarded-For` names the client |
 
 `serve` and `worker` refuse to start while migrations are pending; run `cs-playbook migrate up` first.
 
@@ -112,7 +122,7 @@ Integration tests use [pgtest](../backend/internal/testutil/pgtest): one Postgre
 - **Every test fails** on a console error or warning, or an uncaught exception, which includes CSP violations. The exceptions are the 401 of `/api/v1/me` while signed out and the requests a test adds to `expectedFailures`.
 - **Accessibility:** `e2e/a11y.spec.ts` runs axe (WCAG 2.2 A and AA) on each page, in both themes and both languages.
 - **UI kit:** `e2e/ui.spec.ts` checks the components on `/_ui`: axe with each menu, sheet and dialog open, the 36, 40 and 44 px sizes per frame, and the copy button, toasts, sheets and bottom sheet at work.
-- **Accounts:** `e2e/identity.spec.ts` signs people up through invites, signs them out and in again, and has the admin create, copy and revoke an invite.
+- **Accounts:** `e2e/identity.spec.ts` signs people up through invites, signs them out and in again, and has the admin create, copy and revoke an invite. `e2e/password.spec.ts` covers password sign-up and sign-in, the slowdown, recovery codes and a reset link from `cs-playbook reset-password`.
 - **Options:**
   - `E2E_ARGS` passes options to Playwright, e.g. `make e2e E2E_ARGS="--project=phone -g theme"`.
   - `E2E_CPUS=0-5` keeps the browsers on those CPUs.
