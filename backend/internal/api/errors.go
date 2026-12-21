@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -26,6 +28,7 @@ var statusOf = map[apperr.Kind]int{
 	apperr.NotFound:        http.StatusNotFound,
 	apperr.Conflict:        http.StatusConflict,
 	apperr.Gone:            http.StatusGone,
+	apperr.TooMany:         http.StatusTooManyRequests,
 }
 
 // methods are the ones an Allow header can list.
@@ -42,7 +45,10 @@ type errorWriter struct {
 func (e errorWriter) handlerFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if ae := apperr.As(err); ae != nil {
 		if status, ok := statusOf[ae.Kind]; ok {
-			httpx.WriteProblem(w, r, status, ae.Detail)
+			if ae.Kind == apperr.TooMany {
+				w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(ae.RetryAfter.Seconds())))))
+			}
+			httpx.WriteCodedProblem(w, r, status, ae.Code, ae.Detail)
 			return
 		}
 	}

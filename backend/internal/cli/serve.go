@@ -49,7 +49,7 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 	if err != nil {
 		return err
 	}
-	warnAboutSignIn(rt, svc.Methods())
+	warnAboutSignIn(rt)
 	secure := rt.cfg.PublicURL.Secure()
 	identity := httpapi.New(svc, httpapi.NewCookies(secure), rt.logger)
 	apiHandler, err := api.NewHandler(api.Deps{Logger: rt.logger, Build: build, Identity: identity})
@@ -67,8 +67,8 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 		}
 		mux.Handle("/", ui)
 	}
-	handler := httpx.Chain(mux, httpx.RequestID, httpx.SecurityHeaders(secure), httpx.AccessLog(rt.logger),
-		httpx.Recover(rt.logger), httpx.CrossOrigin)
+	handler := httpx.Chain(mux, httpx.RequestID, httpx.ClientIP(rt.cfg.TrustedProxies), httpx.SecurityHeaders(secure),
+		httpx.AccessLog(rt.logger), httpx.Recover(rt.logger), httpx.CrossOrigin)
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", rt.cfg.HTTPAddr)
 	if err != nil {
@@ -78,10 +78,7 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 }
 
 // warnAboutSignIn logs the sign-in setups that are only right for development.
-func warnAboutSignIn(rt *runtime, methods []string) {
-	if len(methods) == 0 {
-		rt.logger.Warn("no sign-in method is on: nobody can sign in or sign up")
-	}
+func warnAboutSignIn(rt *runtime) {
 	if len(devProviders()) > 0 {
 		rt.logger.Warn("the dev sign-in is on: anyone can sign in as anyone; never run this build in production")
 	}

@@ -164,10 +164,7 @@ func (h *Handlers) SignUp(ctx context.Context, req apigen.SignUpRequestObject) (
 	}
 	return signUpResponse{
 		SignUp201JSONResponse: apigen.SignUp201JSONResponse{Account: account(up.Account), ReturnTo: up.ReturnTo},
-		cookies: []*http.Cookie{
-			h.cookies.set(sessionCookie, up.Session.Token, up.Session.ExpiresAt),
-			h.cookies.clear(signInCookie),
-		},
+		cookies:               h.signedIn(up.Session),
 	}, nil
 }
 

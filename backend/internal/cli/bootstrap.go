@@ -40,9 +40,6 @@ func newBootstrapCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Open this link to create the first admin account. It works once, until %s.\n\n  %s\n",
 				expires.Local().Format("15:04 MST"), link)
-			if len(svc.Methods()) == 0 {
-				_, _ = fmt.Fprintln(out, "\nThis build has no sign-in method yet, so the link can't be used.")
-			}
 			return nil
 		},
 	}
