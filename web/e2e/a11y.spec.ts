@@ -8,6 +8,9 @@ const pages = [
   ["sign-in", "/sign-in"],
   ["sign-in with a problem", "/sign-in?problem=expired"],
   ["an invite that doesn't work", "/join/no-such-code"],
+  ["password sign-up with an invite that doesn't work", "/join/no-such-code/password"],
+  ["password recovery", "/recover"],
+  ["a reset link that doesn't work", "/reset"],
   ["not found", "/no-such-page"],
 ] as const;
 

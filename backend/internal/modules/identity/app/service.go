@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -29,12 +30,17 @@ const (
 	msgInviteGone   = "This invite is not valid any more. Ask for a new one."
 	msgSignUpGone   = "This sign-up has expired. Start again from your invite link."
 	msgNoSuchMethod = "There is no such sign-in method."
+	msgTaken        = "This username is taken."
 )
 
 // Options configures a Service.
 type Options struct {
 	Store     Store
 	Providers []LoginProvider
+	// Hasher turns password sign-in on; nil leaves it off.
+	Hasher PasswordHasher
+	// Common is the list of common passwords sign-up refuses; nil refuses none.
+	Common CommonPasswords
 	// PublicURL is the origin people open the app at, such as https://cs.example.org.
 	PublicURL string
 	Logger    *slog.Logger
@@ -45,12 +51,18 @@ type Options struct {
 type Service struct {
 	store     Store
 	providers map[string]LoginProvider
+	hasher    PasswordHasher
+	common    CommonPasswords
 	publicURL string
 	logger    *slog.Logger
 	now       func() time.Time
+
+	dummyMu sync.Mutex
+	dummy   string // see dummyHash
 }
 
-// New returns a Service. Two providers with the same name are an error.
+// New returns a Service. Two providers with the same name, or one named like password sign-in, are an
+// error.
 func New(o Options) (*Service, error) {
 	if _, err := url.Parse(o.PublicURL); err != nil || o.PublicURL == "" {
 		return nil, errors.New("identity: the public URL is missing or invalid")
@@ -58,6 +70,8 @@ func New(o Options) (*Service, error) {
 	s := &Service{
 		store:     o.Store,
 		providers: map[string]LoginProvider{},
+		hasher:    o.Hasher,
+		common:    o.Common,
 		publicURL: o.PublicURL,
 		logger:    o.Logger,
 		now:       o.Now,
@@ -69,8 +83,8 @@ func New(o Options) (*Service, error) {
 		s.now = time.Now
 	}
 	for _, p := range o.Providers {
-		if _, dup := s.providers[p.Name()]; dup {
-			return nil, fmt.Errorf("identity: two sign-in providers named %q", p.Name())
+		if _, dup := s.providers[p.Name()]; dup || p.Name() == PasswordMethod {
+			return nil, fmt.Errorf("identity: two sign-in methods named %q", p.Name())
 		}
 		s.providers[p.Name()] = p
 	}
@@ -82,6 +96,9 @@ func (s *Service) Methods() []string {
 	names := make([]string, 0, len(s.providers))
 	for name := range s.providers {
 		names = append(names, name)
+	}
+	if s.hasher != nil {
+		names = append(names, PasswordMethod)
 	}
 	slices.Sort(names)
 	return names

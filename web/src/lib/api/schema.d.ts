@@ -47,7 +47,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Sign in with a password
+         * @description Sets the session cookie. A wrong username and a wrong password get the same answer. Failed
+         *     attempts slow down: per username, then per address, each one past the free ones blocks for
+         *     longer (429).
+         */
+        post: operations["signIn"];
         /**
          * Sign out
          * @description Ends the session and clears its cookie.
@@ -121,6 +127,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invites/{code}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign up with a password
+         * @description Uses the invite, creates the account with its password and 10 recovery codes, and sets the
+         *     session cookie. The codes are stored hashed: this is the only time they are shown.
+         */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password-recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with a recovery code
+         * @description Uses up the code, sets the new password, ends every session of the account and signs this
+         *     browser in. Answered and slowed down like a sign-in.
+         */
+        post: operations["recoverPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password-reset/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a reset link
+         * @description The token travels in the body, never in a URL, so no access log keeps it.
+         */
+        post: operations["checkPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password through a reset link
+         * @description Uses up the link, sets the password, replaces the recovery codes, ends every session of the
+         *     account and signs this browser in.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/invites": {
         parameters: {
             query?: never;
@@ -170,6 +259,11 @@ export interface components {
             status: number;
             /** @description What went wrong in this case, written for the user. */
             detail?: string;
+            /**
+             * @description Names the rule that failed, for clients that word the message themselves:
+             *     `password-short`, `password-long`, `password-has-name`, `password-common`.
+             */
+            code?: string;
             /** Format: uri-reference */
             instance?: string;
             /** @description Matches the `X-Request-Id` response header and the server log. */
@@ -181,7 +275,10 @@ export interface components {
             commit: string;
             /** Format: date-time */
             builtAt: string | null;
-            /** @description The ways to sign in on this instance, for `POST /sign-in/{provider}`. */
+            /**
+             * @description The ways to sign in on this instance: `password` through `POST /session`, the others
+             *     through `POST /sign-in/{provider}`.
+             */
             signInMethods: string[];
         };
         Account: {
@@ -220,6 +317,54 @@ export interface components {
         SignedUp: {
             account: components["schemas"]["Account"];
             returnTo: string;
+        };
+        PasswordSignInRequest: {
+            username: string;
+            password: string;
+        };
+        SignedIn: {
+            account: components["schemas"]["Account"];
+        };
+        PasswordSignUpRequest: {
+            /** @description 3 to 24 letters a–z, digits, `_` and `-`; unique ignoring case. */
+            username: string;
+            /** @description 1 to 32 characters. */
+            displayName: string;
+            /**
+             * @description 12 to 256 characters after NFKC normalisation; not a common password, and without the
+             *     username or the app's name in it.
+             */
+            password: string;
+        };
+        PasswordSet: {
+            account: components["schemas"]["Account"];
+            /** @description 10 one-time codes for a lost password, `xxxx-xxxx-xxxx-xxxx`. Shown this once. */
+            recoveryCodes: string[];
+        };
+        RecoveryRequest: {
+            username: string;
+            /** @description A recovery code; case, spaces and dashes don't matter. */
+            code: string;
+            /** @description The new password, under the sign-up rules. */
+            password: string;
+        };
+        Recovered: {
+            account: components["schemas"]["Account"];
+            recoveryCodesLeft: number;
+        };
+        PasswordResetToken: {
+            /** @description The part of the reset link after `#`. */
+            token: string;
+        };
+        PasswordResetCheck: {
+            username: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        PasswordResetRequest: {
+            token: string;
+            /** @description The new password, under the sign-up rules. */
+            password: string;
         };
         InviteCheck: {
             /** Format: date-time */
@@ -267,6 +412,16 @@ export interface components {
         /** @description An RFC 9457 problem. */
         Problem: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too many failed attempts. Try again after `Retry-After` seconds. */
+        TooManyRequests: {
+            headers: {
+                "Retry-After": number;
                 [name: string]: unknown;
             };
             content: {
@@ -321,6 +476,35 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -447,6 +631,121 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordSignUpRequest"];
+            };
+        };
+        responses: {
+            /** @description The new account, signed in, and its recovery codes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordSet"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    recoverPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in with the new password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recovered"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetToken"];
+            };
+        };
+        responses: {
+            /** @description The link works. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in with the new password, and the new recovery codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordSet"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

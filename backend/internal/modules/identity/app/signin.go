@@ -259,7 +259,7 @@ func (s *Service) SignUp(ctx context.Context, in SignUp) (SignedUp, error) {
 			Username: username, DisplayName: displayName, InvitedBy: used.CreatedBy, InviteID: f.InviteID,
 		})
 		if errors.Is(err, ErrUsernameTaken) {
-			return apperr.New(apperr.Conflict, "This username is taken.")
+			return apperr.New(apperr.Conflict, msgTaken)
 		}
 		if err != nil {
 			return err

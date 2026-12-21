@@ -54,6 +54,38 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /session:
+    post:
+      operationId: signIn
+      summary: Sign in with a password
+      description: |
+        Sets the session cookie. A wrong username and a wrong password get the same answer. Failed
+        attempts slow down: per username, then per address, each one past the free ones blocks for
+        longer (429).
+      tags: [identity]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordSignInRequest"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedIn"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: signOut
       summary: Sign out
@@ -179,6 +211,133 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /invites/{code}/accounts:
+    post:
+      operationId: createAccount
+      summary: Sign up with a password
+      description: |
+        Uses the invite, creates the account with its password and 10 recovery codes, and sets the
+        session cookie. The codes are stored hashed: this is the only time they are shown.
+      tags: [identity]
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordSignUpRequest"
+      responses:
+        "201":
+          description: The new account, signed in, and its recovery codes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordSet"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /password-recovery:
+    post:
+      operationId: recoverPassword
+      summary: Set a new password with a recovery code
+      description: |
+        Uses up the code, sets the new password, ends every session of the account and signs this
+        browser in. Answered and slowed down like a sign-in.
+      tags: [identity]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoveryRequest"
+      responses:
+        "200":
+          description: Signed in with the new password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recovered"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Problem"
+  /password-reset/check:
+    post:
+      operationId: checkPasswordReset
+      summary: Check a reset link
+      description: The token travels in the body, never in a URL, so no access log keeps it.
+      tags: [identity]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetToken"
+      responses:
+        "200":
+          description: The link works.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /password-reset:
+    post:
+      operationId: resetPassword
+      summary: Set a new password through a reset link
+      description: |
+        Uses up the link, sets the password, replaces the recovery codes, ends every session of the
+        account and signs this browser in.
+      tags: [identity]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "200":
+          description: Signed in with the new password, and the new recovery codes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordSet"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/invites:
     get:
       operationId: listInvites
@@ -264,6 +423,18 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: Too many failed attempts. Try again after `Retry-After` seconds.
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     Problem:
       type: object
@@ -282,6 +453,11 @@ components:
         detail:
           type: string
           description: What went wrong in this case, written for the user.
+        code:
+          type: string
+          description: |
+            Names the rule that failed, for clients that word the message themselves:
+            `password-short`, `password-long`, `password-has-name`, `password-common`.
         instance:
           type: string
           format: uri-reference
@@ -302,7 +478,9 @@ components:
           format: date-time
         signInMethods:
           type: array
-          description: The ways to sign in on this instance, for `POST /sign-in/{provider}`.
+          description: |
+            The ways to sign in on this instance: `password` through `POST /session`, the others
+            through `POST /sign-in/{provider}`.
           items:
             type: string
     Account:
@@ -373,6 +551,105 @@ components:
           $ref: "#/components/schemas/Account"
         returnTo:
           type: string
+    PasswordSignInRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    SignedIn:
+      type: object
+      required: [account]
+      properties:
+        account:
+          $ref: "#/components/schemas/Account"
+    PasswordSignUpRequest:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+          description: 3 to 24 letters a–z, digits, `_` and `-`; unique ignoring case.
+        displayName:
+          type: string
+          maxLength: 128
+          description: 1 to 32 characters.
+        password:
+          type: string
+          maxLength: 1024
+          description: |
+            12 to 256 characters after NFKC normalisation; not a common password, and without the
+            username or the app's name in it.
+    PasswordSet:
+      type: object
+      required: [account, recoveryCodes]
+      properties:
+        account:
+          $ref: "#/components/schemas/Account"
+        recoveryCodes:
+          type: array
+          description: 10 one-time codes for a lost password, `xxxx-xxxx-xxxx-xxxx`. Shown this once.
+          items:
+            type: string
+    RecoveryRequest:
+      type: object
+      required: [username, code, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        code:
+          type: string
+          maxLength: 64
+          description: A recovery code; case, spaces and dashes don't matter.
+        password:
+          type: string
+          maxLength: 1024
+          description: The new password, under the sign-up rules.
+    Recovered:
+      type: object
+      required: [account, recoveryCodesLeft]
+      properties:
+        account:
+          $ref: "#/components/schemas/Account"
+        recoveryCodesLeft:
+          type: integer
+    PasswordResetToken:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 64
+          description: The part of the reset link after `#`.
+    PasswordResetCheck:
+      type: object
+      required: [username, expiresAt]
+      properties:
+        username:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+    PasswordResetRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          maxLength: 64
+        password:
+          type: string
+          maxLength: 1024
+          description: The new password, under the sign-up rules.
     InviteCheck:
       type: object
       required: [expiresAt, grantsAdmin]

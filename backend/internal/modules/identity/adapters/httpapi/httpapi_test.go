@@ -17,6 +17,7 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/argon2id"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/devlogin"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/postgres"
@@ -48,6 +49,8 @@ func newSite(t *testing.T, origin string) *site {
 	svc, err := app.New(app.Options{
 		Store:     postgres.New(pgtest.New(t), events.NewPublisher(registry, nil)),
 		Providers: []app.LoginProvider{devlogin.Provider{}},
+		// Cheap parameters keep the tests fast; the adapter's own tests cover the real ones.
+		Hasher:    argon2id.New(argon2id.Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}, 2),
 		PublicURL: origin,
 		Logger:    logger,
 	})
@@ -63,7 +66,7 @@ func newSite(t *testing.T, origin string) *site {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", apiHandler)
 	mux.HandleFunc(httpapi.CallbackPattern, identity.Callback)
-	h := httpx.Chain(mux, httpx.RequestID, httpx.CrossOrigin)
+	h := httpx.Chain(mux, httpx.RequestID, httpx.ClientIP(nil), httpx.CrossOrigin)
 	return &site{t: t, svc: svc, handler: h, api: apitest.New(t, h), base: base}
 }
 

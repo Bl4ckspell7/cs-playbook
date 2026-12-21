@@ -10,7 +10,11 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
 )
 
-const problemRef = "#/components/responses/Problem"
+const (
+	problemRef = "#/components/responses/Problem"
+	// tooManyRef is a problem with a Retry-After header, for a 429.
+	tooManyRef = "#/components/responses/TooManyRequests"
+)
 
 var camelCase = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
 
@@ -38,8 +42,9 @@ func TestSpecFollowsTheConventions(t *testing.T) {
 				t.Errorf("%s: the default response must be %s", at, problemRef)
 			}
 			for code, resp := range op.Responses.Map() {
-				if (strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5")) && resp.Ref != problemRef {
-					t.Errorf("%s: response %s must be %s", at, code, problemRef)
+				if (strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5")) && resp.Ref != problemRef &&
+					(code != "429" || resp.Ref != tooManyRef) {
+					t.Errorf("%s: response %s must be %s (a 429 may be %s)", at, code, problemRef, tooManyRef)
 				}
 				if resp.Value == nil {
 					continue

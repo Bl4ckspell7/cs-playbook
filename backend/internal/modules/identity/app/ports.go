@@ -16,13 +16,15 @@ var (
 	ErrLoginTaken    = errors.New("identity: login belongs to another account")
 )
 
-// Store keeps accounts, logins, sessions, sign-in flows and invites.
+// Store keeps accounts, logins, passwords, sessions, sign-in flows, invites and the sign-in throttle.
 type Store interface {
 	// InTx runs fn with a store whose calls share one transaction, committed when fn returns nil.
 	InTx(ctx context.Context, fn func(Store) error) error
 
 	AccountByID(ctx context.Context, id uuid.UUID) (Account, error)
 	AccountByLogin(ctx context.Context, provider, subject string) (Account, error)
+	// AccountByUsername finds an account by its username, ignoring case.
+	AccountByUsername(ctx context.Context, username string) (Account, error)
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
 	CreateLogin(ctx context.Context, provider, subject string, account uuid.UUID) error
 	TouchLogin(ctx context.Context, provider, subject string, now time.Time) error
@@ -31,11 +33,46 @@ type Store interface {
 	// AccountCreated records the event in the outbox; only inside InTx.
 	AccountCreated(ctx context.Context, e AccountCreated) error
 
+	// PasswordHash returns the account's password hash; ErrNotFound when it has no password.
+	PasswordHash(ctx context.Context, account uuid.UUID) (string, error)
+	SetPassword(ctx context.Context, account uuid.UUID, hash string, now time.Time) error
+	// PasswordUsed records a sign-in with the password, whose hash was verified; a rehash that isn't
+	// empty replaces it. It reports false, and changes nothing, when the stored hash isn't verified
+	// any more: the password changed meanwhile.
+	PasswordUsed(ctx context.Context, account uuid.UUID, now time.Time, verified, rehash string) (bool, error)
+	// ReplaceRecoveryCodes deletes the account's recovery codes and stores these.
+	ReplaceRecoveryCodes(ctx context.Context, account uuid.UUID, hashes [][]byte, now time.Time) error
+	// UseRecoveryCode reports whether the account had this code unused; now it is used.
+	UseRecoveryCode(ctx context.Context, account uuid.UUID, hash []byte, now time.Time) (bool, error)
+	RecoveryCodesLeft(ctx context.Context, account uuid.UUID) (int, error)
+
+	// CreatePasswordReset also ends the account's earlier open links, and deletes the links that
+	// expired before cutoff.
+	CreatePasswordReset(ctx context.Context, tokenHash []byte, r NewPasswordReset, now, cutoff time.Time) error
+	// PasswordResetByToken finds a link; lock holds its row until the transaction ends.
+	PasswordResetByToken(ctx context.Context, tokenHash []byte, lock bool) (PasswordReset, error)
+	UsePasswordReset(ctx context.Context, id uuid.UUID, now time.Time) error
+
+	// SweepThrottles drops keys nobody tried since resetBefore. It never waits on a key in use, so
+	// it runs outside the attempts' transactions.
+	SweepThrottles(ctx context.Context, now, resetBefore time.Time) error
+	// CountAttempt counts a sign-in attempt against key, unless the key is blocked at now, and keeps
+	// its row locked until the transaction ends. A count whose last attempt came before resetBefore
+	// starts again. It returns the count and the end of the block in force, if any.
+	CountAttempt(ctx context.Context, key string, now, resetBefore time.Time) (attempts int, blockedUntil *time.Time, err error)
+	// Block keeps key blocked until until, or longer if it is already.
+	Block(ctx context.Context, key string, until time.Time) error
+	// ForgiveAttempt takes back the count of a successful attempt.
+	ForgiveAttempt(ctx context.Context, key string, now time.Time) error
+	ClearThrottle(ctx context.Context, key string) error
+
 	// CreateSession also deletes every expired session.
 	CreateSession(ctx context.Context, tokenHash []byte, account uuid.UUID, now, expires time.Time) error
 	SessionByToken(ctx context.Context, tokenHash []byte, now time.Time) (Session, error)
 	ExtendSession(ctx context.Context, id uuid.UUID, now, expires time.Time) error
 	DeleteSession(ctx context.Context, tokenHash []byte) error
+	// DeleteSessionsOf signs the account out everywhere.
+	DeleteSessionsOf(ctx context.Context, account uuid.UUID) error
 
 	// CreateFlow also deletes every expired flow.
 	CreateFlow(ctx context.Context, stateHash []byte, f Flow, now time.Time) error
@@ -56,6 +93,20 @@ type Store interface {
 	RevokeBootstrapInvites(ctx context.Context, now time.Time) error
 	// LockBootstrap holds the bootstrap lock until the transaction ends; only inside InTx.
 	LockBootstrap(ctx context.Context) error
+}
+
+// PasswordHasher hashes passwords with a slow hash.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	// Verify reports whether password matches encoded, and whether encoded should be replaced by a
+	// fresh Hash because its parameters are outdated.
+	Verify(ctx context.Context, password, encoded string) (ok, outdated bool, err error)
+}
+
+// CommonPasswords knows the most used passwords.
+type CommonPasswords interface {
+	// Contains reports whether password, NFKC-normalised already, is one of them, ignoring case.
+	Contains(password string) bool
 }
 
 // External is the person a login provider vouches for.

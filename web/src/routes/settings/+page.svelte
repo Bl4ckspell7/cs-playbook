@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { meQuery, metaQuery } from "#lib/api/queries.js";
   import { signOut } from "#lib/features/identity/api.js";
+  import { switchAccount } from "#lib/features/identity/session.js";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale, type Locale, locales, setLocale } from "#lib/paraglide/runtime.js";
   import { type OverlayChoice, overlayChoices } from "#lib/settings/overlay.js";
@@ -43,10 +44,7 @@
     try {
       await signOut();
       // Nothing of the account's may linger in the cache for the next person at this browser.
-      queryClient.setQueryData(["me"], null);
-      queryClient.removeQueries({
-        predicate: (q) => !["me", "meta"].includes(String(q.queryKey[0])),
-      });
+      switchAccount(queryClient, null);
       toasts.show(m.signed_out());
       await goto("/");
     } catch {

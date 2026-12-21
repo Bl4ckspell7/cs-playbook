@@ -34,6 +34,7 @@
   import SubNav from "#lib/ui/SubNav.svelte";
   import Switch from "#lib/ui/Switch.svelte";
   import TextArea from "#lib/ui/TextArea.svelte";
+  import PasswordField from "#lib/ui/PasswordField.svelte";
   import TextField from "#lib/ui/TextField.svelte";
   import { toasts } from "#lib/ui/toast.svelte.js";
   import UtilityChip from "#lib/ui/UtilityChip.svelte";
@@ -262,6 +263,13 @@
       error="Use letters, digits, dots, dashes and underscores."
     />
     <TextField label="Disabled" value="Read only here" disabled />
+    <PasswordField label="Password" value="correct horse battery" autocomplete="off" />
+    <PasswordField
+      label="New password"
+      value="short"
+      error="Use at least 12 characters."
+      autocomplete="new-password"
+    />
     <TextArea label="Notes" hint="Plain text for now." />
   </div>
 </section>

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -74,6 +76,22 @@ func TestLoad(t *testing.T) {
 				PublicURL: Origin{Scheme: "https", Host: "cs.example.org:8443"}},
 		},
 		{
+			name: "trusted proxies, networks masked and addresses as single hosts",
+			env: []string{"CSP_DATABASE_URL=postgres://x",
+				"CSP_TRUSTED_PROXIES= 10.89.0.7/24, 10.89.1.2 ,fd00::/8,::ffff:192.0.2.1,"},
+			wantURL: "postgres://x",
+			want: Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON,
+				TrustedProxies: []netip.Prefix{
+					netip.MustParsePrefix("10.89.0.0/24"), netip.MustParsePrefix("10.89.1.2/32"),
+					netip.MustParsePrefix("fd00::/8"), netip.MustParsePrefix("192.0.2.1/32"),
+				}},
+		},
+		{
+			name:    "trusted proxy that is no address",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_TRUSTED_PROXIES=10.89.0.0/24,caddy"},
+			wantErr: `CSP_TRUSTED_PROXIES: "caddy" is neither an address nor a network`,
+		},
+		{
 			name:    "public URL with a path",
 			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=https://example.org/cs"},
 			wantErr: "CSP_PUBLIC_URL: must have no path, query or fragment",
@@ -110,7 +128,7 @@ func TestLoad(t *testing.T) {
 				t.Errorf("database URL %q, want %q", got.DatabaseURL.Reveal(), tt.wantURL)
 			}
 			got.DatabaseURL = Secret{}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -23,6 +24,8 @@ type Config struct {
 	LogFormat   string
 	// PublicURL is where users open the app. Only the commands that need it require it.
 	PublicURL Origin
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For says who the client is.
+	TrustedProxies []netip.Prefix
 }
 
 const (
@@ -34,6 +37,7 @@ const (
 	envLogLevel    = "CSP_LOG_LEVEL"
 	envLogFormat   = "CSP_LOG_FORMAT"
 	envPublicURL   = "CSP_PUBLIC_URL"
+	envProxies     = "CSP_TRUSTED_PROXIES"
 )
 
 // The accepted values of CSP_LOG_FORMAT.
@@ -43,7 +47,7 @@ const (
 )
 
 var (
-	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL}
+	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies}
 	secretVars = []string{envDatabaseURL}
 )
 
@@ -86,6 +90,9 @@ func Load(environ []string) (Config, error) {
 		if cfg.PublicURL, err = parseOrigin(raw); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", envPublicURL, err))
 		}
+	}
+	if cfg.TrustedProxies, err = parsePrefixes(env[envProxies]); err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", envProxies, err))
 	}
 
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
@@ -131,6 +138,28 @@ func parseOrigin(raw string) (Origin, error) {
 		return Origin{}, fmt.Errorf("must have no path, query or fragment: the app is served from the root, not %q", raw)
 	}
 	return Origin{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
+}
+
+// parsePrefixes reads a comma-separated list of networks (10.89.0.0/24) and addresses (10.89.0.2).
+func parsePrefixes(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for part := range strings.SplitSeq(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		ip, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("%q is neither an address nor a network such as 10.89.0.0/24", part)
+		}
+		ip = ip.Unmap()
+		out = append(out, netip.PrefixFrom(ip, ip.BitLen()))
+	}
+	return out, nil
 }
 
 func known(key string) bool {

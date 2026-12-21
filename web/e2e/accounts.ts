@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 // Where Playwright starts the server, and the binary it starts: built by make e2e with the web app
@@ -48,4 +50,31 @@ export async function signUp(page: Page, code: string, name: string): Promise<vo
   await expect(page.getByLabel("Username", { exact: true })).toHaveValue(name);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/");
+}
+
+export const goodPassword = "correct horse battery";
+
+// Signs username up with goodPassword through an invite, by API; request keeps the session. Returns
+// the recovery codes.
+export async function apiPasswordSignUp(
+  request: APIRequestContext,
+  code: string,
+  username: string,
+): Promise<string[]> {
+  const response = await request.post(`/api/v1/invites/${code}/accounts`, {
+    data: { username, displayName: username, password: goodPassword },
+  });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { recoveryCodes: string[] }).recoveryCodes;
+}
+
+// A password reset link for username, the way an operator gets one: the reset-password command.
+export function resetLink(username: string): string {
+  const out = execFileSync(e2eBinary, ["reset-password", username], {
+    env: { ...process.env, CSP_PUBLIC_URL: `http://${addr}`, CSP_LOG_LEVEL: "warn" },
+    encoding: "utf8",
+  });
+  const link = /http:\/\/\S+\/reset#\S+/.exec(out)?.[0];
+  expect(link, out).toBeTruthy();
+  return link ?? "";
 }

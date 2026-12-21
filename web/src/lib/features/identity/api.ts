@@ -1,6 +1,6 @@
 import { createQuery } from "@tanstack/svelte-query";
 
-import { ApiError, api, unwrap } from "#lib/api/client.js";
+import { type Account, ApiError, api, unwrap } from "#lib/api/client.js";
 import type { components } from "#lib/api/schema.js";
 
 export type InviteCheck = components["schemas"]["InviteCheck"];
@@ -9,11 +9,15 @@ export type InviteRequest = components["schemas"]["InviteRequest"];
 export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type PendingSignUp = components["schemas"]["PendingSignUp"];
 export type SignedUp = components["schemas"]["SignedUp"];
+export type PasswordSet = components["schemas"]["PasswordSet"];
+export type Recovered = components["schemas"]["Recovered"];
+export type PasswordResetCheck = components["schemas"]["PasswordResetCheck"];
 
 export const queryKeys = {
   invite: (code: string) => ["invite", code] as const,
   signUp: ["sign-up"] as const,
   invites: ["admin", "invites"] as const,
+  passwordReset: (token: string) => ["password-reset", token] as const,
 };
 
 function isStatus(error: unknown, ...statuses: number[]): boolean {
@@ -75,6 +79,52 @@ export function pendingSignUpQuery() {
 
 export async function signUp(username: string, displayName: string): Promise<SignedUp> {
   return unwrap(await api.POST("/sign-up", { body: { username, displayName } }));
+}
+
+export async function signInWithPassword(username: string, password: string): Promise<Account> {
+  return unwrap(await api.POST("/session", { body: { username, password } })).account;
+}
+
+// Creates an account with a password through an invite; the answer carries its recovery codes.
+export async function createAccount(
+  code: string,
+  body: { username: string; displayName: string; password: string },
+): Promise<PasswordSet> {
+  return unwrap(await api.POST("/invites/{code}/accounts", { params: { path: { code } }, body }));
+}
+
+export async function recoverPassword(body: {
+  username: string;
+  code: string;
+  password: string;
+}): Promise<Recovered> {
+  return unwrap(await api.POST("/password-recovery", { body }));
+}
+
+// A reset link that still works, or null.
+export async function checkPasswordReset(token: string): Promise<PasswordResetCheck | null> {
+  try {
+    return unwrap(await api.POST("/password-reset/check", { body: { token } }));
+  } catch (error) {
+    if (isStatus(error, 400, 410)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function passwordResetQuery(token: () => string) {
+  return createQuery(() => ({
+    queryKey: queryKeys.passwordReset(token()),
+    queryFn: () => checkPasswordReset(token()),
+    enabled: token() !== "",
+    // Using the link ends it: a refetch would only show the page as invalid.
+    staleTime: Number.POSITIVE_INFINITY,
+  }));
+}
+
+export async function resetPassword(token: string, password: string): Promise<PasswordSet> {
+  return unwrap(await api.POST("/password-reset", { body: { token, password } }));
 }
 
 export async function signOut(): Promise<void> {

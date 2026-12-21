@@ -120,3 +120,112 @@ SELECT pg_advisory_xact_lock(hashtext('identity.bootstrap'));
 -- name: RevokeBootstrapInvites :exec
 UPDATE identity.invite SET revoked_at = @now::timestamptz
 WHERE grants_admin AND created_by IS NULL AND revoked_at IS NULL AND uses < max_uses;
+
+-- name: AccountByUsername :one
+SELECT a.id, a.username, a.display_name, a.created_at,
+    EXISTS (SELECT 1 FROM identity.admin ad WHERE ad.account_id = a.id) AS admin
+FROM identity.account a
+WHERE lower(a.username) = lower(@username);
+
+-- name: PasswordHash :one
+SELECT hash FROM identity.password WHERE account_id = @account_id;
+
+-- name: SetPassword :exec
+INSERT INTO identity.password (account_id, hash, changed_at)
+VALUES (@account_id, @hash, @now)
+ON CONFLICT (account_id) DO UPDATE SET hash = excluded.hash, changed_at = excluded.changed_at;
+
+-- Records a sign-in, and a fresh hash when the stored one's parameters are outdated. Only while the
+-- stored hash is still the one the password was checked against: a reset or recovery in between wins.
+-- name: PasswordUsed :execrows
+UPDATE identity.password SET last_used_at = @now::timestamptz, hash = coalesce(sqlc.narg(rehash), hash)
+WHERE account_id = @account_id AND hash = @verified;
+
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM identity.recovery_code WHERE account_id = @account_id;
+
+-- name: InsertRecoveryCodes :exec
+INSERT INTO identity.recovery_code (account_id, code_hash, created_at)
+SELECT @account_id, unnest(@code_hashes::bytea[]), @now::timestamptz;
+
+-- name: UseRecoveryCode :execrows
+UPDATE identity.recovery_code SET used_at = @now
+WHERE account_id = @account_id AND code_hash = @code_hash AND used_at IS NULL;
+
+-- name: RecoveryCodesLeft :one
+SELECT count(*) FROM identity.recovery_code WHERE account_id = @account_id AND used_at IS NULL;
+
+-- name: DeleteSessionsOf :exec
+DELETE FROM identity.session WHERE account_id = @account_id;
+
+-- A new link ends the account's earlier open ones. Spent and expired links stay until cutoff, for the
+-- record.
+-- name: DeleteOldPasswordResets :exec
+DELETE FROM identity.password_reset
+WHERE (account_id = @account_id AND used_at IS NULL) OR expires_at <= @cutoff::timestamptz;
+
+-- name: InsertPasswordReset :exec
+INSERT INTO identity.password_reset (token_hash, account_id, created_by, created_at, expires_at)
+VALUES (@token_hash, @account_id, @created_by, @now, @expires_at);
+
+-- name: PasswordResetByToken :one
+SELECT r.id, r.account_id, a.username, r.expires_at, r.used_at
+FROM identity.password_reset r
+JOIN identity.account a ON a.id = r.account_id
+WHERE r.token_hash = @token_hash;
+
+-- name: LockPasswordResetByToken :one
+SELECT r.id, r.account_id, a.username, r.expires_at, r.used_at
+FROM identity.password_reset r
+JOIN identity.account a ON a.id = r.account_id
+WHERE r.token_hash = @token_hash
+FOR UPDATE OF r;
+
+-- name: UsePasswordReset :exec
+UPDATE identity.password_reset SET used_at = @now WHERE id = @id;
+
+-- Drops keys nobody tried since reset_before. SKIP LOCKED: it never waits on an attempt in progress,
+-- so it can't deadlock with one.
+-- name: SweepThrottles :exec
+DELETE FROM identity.sign_in_throttle
+WHERE key IN (
+    SELECT s.key FROM identity.sign_in_throttle s
+    WHERE s.last_attempt_at <= @reset_before::timestamptz
+        AND (s.blocked_until IS NULL OR s.blocked_until <= @now::timestamptz)
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+);
+
+-- Counts an attempt against key, unless the key is blocked at now; the count starts again once the
+-- last attempt is older than reset_before. The row stays locked until the transaction ends, so
+-- parallel attempts take turns. Returns the count and the block in force.
+-- name: CountAttempt :one
+INSERT INTO identity.sign_in_throttle AS t (key, attempts, last_attempt_at)
+VALUES (@key, 1, @now::timestamptz)
+ON CONFLICT (key) DO UPDATE SET
+    attempts = CASE
+        WHEN t.blocked_until > @now::timestamptz THEN t.attempts
+        WHEN t.last_attempt_at <= @reset_before::timestamptz THEN 1
+        ELSE t.attempts + 1
+    END,
+    last_attempt_at = CASE
+        WHEN t.blocked_until > @now::timestamptz THEN t.last_attempt_at
+        ELSE excluded.last_attempt_at
+    END
+RETURNING attempts, blocked_until;
+
+-- A successful attempt takes its count back.
+-- name: ForgiveAttempt :exec
+UPDATE identity.sign_in_throttle SET attempts = attempts - 1 WHERE key = @key AND attempts > 1;
+
+-- name: DeleteForgivenThrottle :exec
+DELETE FROM identity.sign_in_throttle
+WHERE key = @key AND attempts <= 1 AND (blocked_until IS NULL OR blocked_until <= @now::timestamptz);
+
+-- name: BlockKey :exec
+UPDATE identity.sign_in_throttle
+SET blocked_until = greatest(coalesce(blocked_until, @until::timestamptz), @until::timestamptz)
+WHERE key = @key;
+
+-- name: ClearThrottle :exec
+DELETE FROM identity.sign_in_throttle WHERE key = @key;
