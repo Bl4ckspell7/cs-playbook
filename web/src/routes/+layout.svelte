@@ -9,6 +9,7 @@
   import Frame from "#lib/frame/Frame.svelte";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { applyTheme, theme } from "#lib/settings/theme.svelte.js";
+  import Toaster from "#lib/ui/Toaster.svelte";
 
   let { children }: { children: Snippet } = $props();
 
@@ -38,5 +39,6 @@
     <Frame>
       {@render children()}
     </Frame>
+    <Toaster />
   </Tooltip.Provider>
 </QueryClientProvider>

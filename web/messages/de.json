@@ -46,5 +46,10 @@
   "status_practice": "Übung",
   "status_draft": "Entwurf",
   "status_review": "Prüfung",
-  "status_archived": "Archiviert"
+  "status_archived": "Archiviert",
+  "close": "Schließen",
+  "cancel": "Abbrechen",
+  "sheet_expand": "Aufklappen",
+  "sheet_expand_full": "Ganz aufklappen",
+  "sheet_collapse": "Zuklappen"
 }

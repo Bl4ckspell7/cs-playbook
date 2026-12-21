@@ -46,5 +46,10 @@
   "status_practice": "Practice",
   "status_draft": "Draft",
   "status_review": "Review",
-  "status_archived": "Archived"
+  "status_archived": "Archived",
+  "close": "Close",
+  "cancel": "Cancel",
+  "sheet_expand": "Expand",
+  "sheet_expand_full": "Expand fully",
+  "sheet_collapse": "Collapse"
 }
