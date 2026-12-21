@@ -11,6 +11,7 @@ make dev-worker    # background jobs, in another terminal
 make test          # Go tests; integration tests start their own Postgres container
 make test-unit     # only the Go tests that need no container engine
 make web-check     # web app: types, Svelte warnings, lint, formatting, unit tests
+make e2e           # the built app in a browser, at phone, desktop and overlay sizes
 make lint
 make gen           # regenerate code after changing api/openapi.yaml or a queries.sql (gen-go: Go only)
 make build         # bin/cs-playbook, with the web app inside
@@ -78,3 +79,16 @@ All settings are `CSP_*` environment variables; an unknown one is an error. Secr
 ## Tests
 
 Integration tests use [pgtest](../backend/internal/testutil/pgtest): one Postgres container per test package and a fresh database per test, cloned from a migrated template. `make test-clean` removes containers an interrupted run left behind.
+
+### End-to-end tests
+
+`make e2e` builds the binary with the web app inside, gives it a fresh, migrated `cs_playbook_e2e` database on the dev Postgres (the dev data stays), and runs the Playwright tests in `web/e2e/` from the pinned Playwright image, so no browser is installed on your machine. Playwright starts the binary on 127.0.0.1:18080 and runs each test at phone, desktop and overlay size (the projects in `web/playwright.config.ts`).
+
+- **Every test fails** on a console error or warning, or an uncaught exception, which includes CSP violations. The one exception is the 401 of `/api/v1/me` while signed out.
+- **Accessibility:** `e2e/a11y.spec.ts` runs axe (WCAG 2.2 A and AA) on each page, in both themes and both languages.
+- **Options:**
+  - `E2E_ARGS` passes options to Playwright, e.g. `make e2e E2E_ARGS="--project=phone -g theme"`.
+  - `E2E_CPUS=0-5` keeps the browsers on those CPUs.
+- **Failures:** `cd web && bun x playwright show-report` serves the HTML report, which includes a trace of each failed test. CI uploads that report as an artifact.
+
+The image's version must equal `@playwright/test` in `web/package.json` (an exact pin): its browsers belong to that version. Renovate updates both together.

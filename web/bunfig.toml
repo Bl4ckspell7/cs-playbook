@@ -7,3 +7,7 @@ ignorePatterns = ["src/lib/api/schema.d.ts"]
 [fmt]
 printWidth = 100
 sortTailwindcss = true
+
+[test]
+# The unit tests. Playwright runs e2e/*.spec.ts, which bun test would also pick up.
+root = "src"
