@@ -40,5 +40,11 @@
   "error_body": "Reload the page to try again.",
   "go_home": "Go to the start page",
   "copied": "Copied",
-  "copy_failed": "Couldn't copy"
+  "copy_failed": "Couldn't copy",
+  "remove_item": "Remove {label}",
+  "status_active": "Active",
+  "status_practice": "Practice",
+  "status_draft": "Draft",
+  "status_review": "Review",
+  "status_archived": "Archived"
 }
