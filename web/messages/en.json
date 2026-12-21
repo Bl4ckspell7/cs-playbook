@@ -38,5 +38,7 @@
   "not_found_body": "There is nothing at this address.",
   "error_title": "Something went wrong",
   "error_body": "Reload the page to try again.",
-  "go_home": "Go to the start page"
+  "go_home": "Go to the start page",
+  "copied": "Copied",
+  "copy_failed": "Couldn't copy"
 }

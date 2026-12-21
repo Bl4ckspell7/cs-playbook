@@ -38,5 +38,7 @@
   "not_found_body": "Unter dieser Adresse gibt es nichts.",
   "error_title": "Etwas ist schiefgelaufen",
   "error_body": "Lade die Seite neu, um es noch einmal zu versuchen.",
-  "go_home": "Zur Startseite"
+  "go_home": "Zur Startseite",
+  "copied": "Kopiert",
+  "copy_failed": "Kopieren fehlgeschlagen"
 }
