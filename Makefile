@@ -52,7 +52,7 @@ endif
 
 .PHONY: help build build-go build-e2e gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet \
 	tidy check-gen check-gen-go check-gen-web common-passwords web-install web-build web-check web-dev e2e e2e-db \
-	dev dev-db dev-db-down dev-migrate dev-serve dev-worker dev-bootstrap clean
+	dev dev-db dev-db-down dev-migrate dev-serve dev-worker dev-bootstrap dev-reset-password clean
 
 ## help: list targets
 help:
@@ -188,6 +188,10 @@ dev-worker:
 ## dev-bootstrap: print the link that makes the first admin of the local database (ARGS=--force for another)
 dev-bootstrap:
 	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook bootstrap $(ARGS)
+
+## dev-reset-password: print a link that sets a new password for an account of the local database (ARGS=<username>)
+dev-reset-password:
+	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook reset-password $(ARGS)
 
 ## clean: remove build output
 clean:
