@@ -3,7 +3,7 @@
   import { tick } from "svelte";
   import { goto } from "$app/navigation";
   import { ApiError } from "#lib/api/client.js";
-  import { pendingSignUpQuery, queryKeys, signUp } from "#lib/features/identity/api.js";
+  import { pendingSignUpQuery, signUp } from "#lib/features/identity/api.js";
   import {
     type DisplayNameProblem,
     displayNameProblem,
@@ -11,6 +11,7 @@
     usernameProblem,
   } from "#lib/features/identity/names.js";
   import Notice from "#lib/features/identity/Notice.svelte";
+  import { switchAccount } from "#lib/features/identity/session.js";
   import { m } from "#lib/paraglide/messages.js";
   import Button from "#lib/ui/Button.svelte";
   import Skeleton from "#lib/ui/Skeleton.svelte";
@@ -65,8 +66,7 @@
     busy = true;
     try {
       const done = await signUp(username, displayName.trim());
-      queryClient.setQueryData(["me"], done.account);
-      queryClient.removeQueries({ queryKey: queryKeys.signUp });
+      switchAccount(queryClient, done.account);
       await goto(done.returnTo, { replaceState: true });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {

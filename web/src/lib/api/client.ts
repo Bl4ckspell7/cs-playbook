@@ -8,16 +8,19 @@ export type Account = components["schemas"]["Account"];
 
 export const api = createClient<paths>({ baseUrl: "/api/v1" });
 
-// A failed API call: the status, and the RFC 9457 problem when the server sent one.
+// A failed API call: the status, the RFC 9457 problem when the server sent one, and for a 429 how
+// many seconds to wait.
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem | undefined;
+  readonly retryAfter: number | undefined;
 
-  constructor(status: number, problem: Problem | undefined) {
+  constructor(status: number, problem: Problem | undefined, retryAfter?: number) {
     super(problem?.detail ?? problem?.title ?? `HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.problem = problem;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -30,5 +33,10 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
   if (result.response.ok && result.error === undefined) {
     return result.data as T;
   }
-  throw new ApiError(result.response.status, isProblem(result.error) ? result.error : undefined);
+  const retryAfter = Number.parseInt(result.response.headers.get("Retry-After") ?? "", 10);
+  throw new ApiError(
+    result.response.status,
+    isProblem(result.error) ? result.error : undefined,
+    Number.isNaN(retryAfter) ? undefined : retryAfter,
+  );
 }
