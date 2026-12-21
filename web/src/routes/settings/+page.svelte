@@ -6,8 +6,8 @@
   import { overlay } from "#lib/settings/overlay.svelte.js";
   import { type ThemeChoice, themeChoices } from "#lib/settings/theme.js";
   import { theme } from "#lib/settings/theme.svelte.js";
+  import Segmented from "#lib/ui/Segmented.svelte";
 
-  // Plain radio groups until the UI kit brings the segmented control (M1-5).
   const themeLabels: Record<ThemeChoice, () => string> = {
     system: () => m.theme_system(),
     dark: () => m.theme_dark(),
@@ -21,6 +21,11 @@
   // Each language in its own words, so it can be found without reading the other.
   const localeNames: Record<Locale, string> = { en: "English", de: "Deutsch" };
 
+  // A language change reloads the page, so the labels never need to follow one.
+  const themeOptions = themeChoices.map((c) => ({ value: c, label: themeLabels[c]() }));
+  const overlayOptions = overlayChoices.map((c) => ({ value: c, label: overlayLabels[c]() }));
+  const localeOptions = locales.map((l) => ({ value: l, label: localeNames[l], lang: l }));
+
   const meta = metaQuery();
   const locale = getLocale();
   const built = $derived(
@@ -31,9 +36,7 @@
       : m.about_unknown(),
   );
 
-  const fieldset = "mt-6 border-t border-line pt-4";
-  const legend = "font-mono text-2xs uppercase tracking-label text-ink-muted";
-  const option = "flex min-h-11 items-center gap-3 text-md text-ink";
+  const section = "mt-6 flex flex-col items-start gap-3 border-t border-line pt-4";
 </script>
 
 <svelte:head>
@@ -43,57 +46,37 @@
 <h1 class="text-ink text-xl font-semibold">{m.settings()}</h1>
 <h2 class="text-ink mt-6 text-lg font-semibold">{m.settings_appearance()}</h2>
 
-<fieldset class={fieldset}>
-  <legend class={legend}>{m.settings_theme()}</legend>
-  {#each themeChoices as choice (choice)}
-    <label class={option}>
-      <input
-        type="radio"
-        name="theme"
-        value={choice}
-        checked={theme.choice === choice}
-        onchange={() => theme.set(choice)}
-        class="accent-marker size-4"
-      />
-      {themeLabels[choice]()}
-    </label>
-  {/each}
-</fieldset>
+<section class={section} aria-labelledby="theme-label">
+  <h3 id="theme-label" class="cp-label">{m.settings_theme()}</h3>
+  <Segmented
+    value={theme.choice}
+    options={themeOptions}
+    labelledby="theme-label"
+    onValueChange={(choice) => theme.set(choice)}
+  />
+</section>
 
-<fieldset class={fieldset}>
-  <legend class={legend}>{m.settings_language()}</legend>
-  {#each locales as l (l)}
-    <label class={option} lang={l}>
-      <input
-        type="radio"
-        name="language"
-        value={l}
-        checked={locale === l}
-        onchange={() => setLocale(l)}
-        class="accent-marker size-4"
-      />
-      {localeNames[l]}
-    </label>
-  {/each}
-</fieldset>
+<section class={section} aria-labelledby="language-label">
+  <h3 id="language-label" class="cp-label">{m.settings_language()}</h3>
+  <Segmented
+    value={locale}
+    options={localeOptions}
+    labelledby="language-label"
+    onValueChange={(l) => setLocale(l)}
+  />
+</section>
 
-<fieldset class={fieldset}>
-  <legend class={legend}>{m.settings_overlay()}</legend>
-  <p class="text-ink-muted mt-1 max-w-[72ch] text-sm">{m.settings_overlay_hint()}</p>
-  {#each overlayChoices as choice (choice)}
-    <label class={option}>
-      <input
-        type="radio"
-        name="overlay"
-        value={choice}
-        checked={overlay.choice === choice}
-        onchange={() => overlay.set(choice)}
-        class="accent-marker size-4"
-      />
-      {overlayLabels[choice]()}
-    </label>
-  {/each}
-</fieldset>
+<section class={section} aria-labelledby="overlay-label">
+  <h3 id="overlay-label" class="cp-label">{m.settings_overlay()}</h3>
+  <p id="overlay-hint" class="text-ink-muted max-w-[72ch] text-sm">{m.settings_overlay_hint()}</p>
+  <Segmented
+    value={overlay.choice}
+    options={overlayOptions}
+    labelledby="overlay-label"
+    describedby="overlay-hint"
+    onValueChange={(choice) => overlay.set(choice)}
+  />
+</section>
 
 <h2 class="text-ink mt-10 text-lg font-semibold">{m.settings_about()}</h2>
 {#if meta.data}
