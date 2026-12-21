@@ -45,3 +45,16 @@ func TestWriteProblem(t *testing.T) {
 		t.Errorf("problem %+v, want %+v", got, want)
 	}
 }
+
+func TestWriteCodedProblem(t *testing.T) {
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+	WriteCodedProblem(rec, r, http.StatusBadRequest, "password-short", "Use at least 12 characters.")
+	want := Problem{
+		Type: "about:blank", Title: "Bad Request", Status: 400, Detail: "Use at least 12 characters.",
+		Code: "password-short",
+	}
+	if got := decodeProblem(t, rec); got != want {
+		t.Errorf("problem %+v, want %+v", got, want)
+	}
+}
