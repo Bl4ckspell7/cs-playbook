@@ -47,14 +47,54 @@ func TestHealth(t *testing.T) {
 }
 
 func TestSecurityHeaders(t *testing.T) {
-	rec := httptest.NewRecorder()
-	SecurityHeaders(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	for header, want := range map[string]string{
-		"X-Content-Type-Options": "nosniff",
-		"Referrer-Policy":        "strict-origin-when-cross-origin",
-	} {
-		if got := rec.Header().Get(header); got != want {
-			t.Errorf("%s: %q, want %q", header, got, want)
+	for _, hsts := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		SecurityHeaders(hsts)(http.NotFoundHandler()).ServeHTTP(rec,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+		want := map[string]string{
+			"X-Content-Type-Options":    "nosniff",
+			"Referrer-Policy":           "strict-origin-when-cross-origin",
+			"Strict-Transport-Security": "",
+		}
+		if hsts {
+			want["Strict-Transport-Security"] = "max-age=31536000"
+		}
+		for header, w := range want {
+			if got := rec.Header().Get(header); got != w {
+				t.Errorf("hsts %v: %s: %q, want %q", hsts, header, got, w)
+			}
+		}
+	}
+}
+
+func TestCrossOrigin(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h := CrossOrigin(ok)
+	tests := []struct {
+		name, method string
+		header       map[string]string
+		want         int
+	}{
+		{"same-site POST", http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}, http.StatusNoContent},
+		{"cross-site POST", http.MethodPost, map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"cross-site DELETE by Origin alone", http.MethodDelete,
+			map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"same Origin and Host", http.MethodPost, map[string]string{"Origin": "http://example.com"}, http.StatusNoContent},
+		{"cross-site GET", http.MethodGet, map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusNoContent},
+		{"a tool without either header", http.MethodPost, nil, http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		req := httptest.NewRequestWithContext(t.Context(), tt.method, "http://example.com/api/v1/x", nil)
+		for k, v := range tt.header {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tt.want {
+			t.Errorf("%s: status %d, want %d", tt.name, rec.Code, tt.want)
+		}
+		if rec.Code == http.StatusForbidden && rec.Header().Get("Content-Type") != ProblemContentType {
+			t.Errorf("%s: Content-Type %q, want a problem", tt.name, rec.Header().Get("Content-Type"))
 		}
 	}
 }

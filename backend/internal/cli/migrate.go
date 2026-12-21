@@ -26,7 +26,7 @@ func newMigrateCmd() *cobra.Command {
 			Short: "Apply every pending migration",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				rt, closeRT, err := setup(cmd, "cs-playbook migrate")
+				rt, closeRT, err := setup(cmd, "cs-playbook migrate", false)
 				if err != nil {
 					return err
 				}
@@ -43,7 +43,7 @@ func newMigrateCmd() *cobra.Command {
 			Short: "Show which migrations are applied",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				rt, closeRT, err := setup(cmd, "cs-playbook migrate")
+				rt, closeRT, err := setup(cmd, "cs-playbook migrate", false)
 				if err != nil {
 					return err
 				}

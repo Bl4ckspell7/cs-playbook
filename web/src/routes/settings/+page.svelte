@@ -1,12 +1,18 @@
 <script lang="ts">
-  import { metaQuery } from "#lib/api/queries.js";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
+  import { meQuery, metaQuery } from "#lib/api/queries.js";
+  import { signOut } from "#lib/features/identity/api.js";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale, type Locale, locales, setLocale } from "#lib/paraglide/runtime.js";
   import { type OverlayChoice, overlayChoices } from "#lib/settings/overlay.js";
   import { overlay } from "#lib/settings/overlay.svelte.js";
   import { type ThemeChoice, themeChoices } from "#lib/settings/theme.js";
   import { theme } from "#lib/settings/theme.svelte.js";
+  import Avatar from "#lib/ui/Avatar.svelte";
+  import Button from "#lib/ui/Button.svelte";
   import Segmented from "#lib/ui/Segmented.svelte";
+  import { toasts } from "#lib/ui/toast.svelte.js";
 
   const themeLabels: Record<ThemeChoice, () => string> = {
     system: () => m.theme_system(),
@@ -27,6 +33,28 @@
   const localeOptions = locales.map((l) => ({ value: l, label: localeNames[l], lang: l }));
 
   const meta = metaQuery();
+  const me = meQuery();
+  const queryClient = useQueryClient();
+
+  let signingOut = $state(false);
+
+  async function signOutNow(): Promise<void> {
+    signingOut = true;
+    try {
+      await signOut();
+      // Nothing of the account's may linger in the cache for the next person at this browser.
+      queryClient.setQueryData(["me"], null);
+      queryClient.removeQueries({
+        predicate: (q) => !["me", "meta"].includes(String(q.queryKey[0])),
+      });
+      toasts.show(m.signed_out());
+      await goto("/");
+    } catch {
+      toasts.show(m.sign_out_failed());
+    } finally {
+      signingOut = false;
+    }
+  }
   const locale = getLocale();
   const built = $derived(
     meta.data?.builtAt
@@ -44,7 +72,25 @@
 </svelte:head>
 
 <h1 class="text-ink text-xl font-semibold">{m.settings()}</h1>
-<h2 class="text-ink mt-6 text-lg font-semibold">{m.settings_appearance()}</h2>
+{#if me.data}
+  <h2 class="text-ink mt-6 text-lg font-semibold">{m.settings_account()}</h2>
+  <div class="mt-3 flex items-center gap-3">
+    <Avatar name={me.data.displayName} />
+    <div class="min-w-0">
+      <p class="text-md text-ink font-medium break-words">{me.data.displayName}</p>
+      <p class="text-ink-muted font-mono text-sm">@{me.data.username}</p>
+    </div>
+  </div>
+  <Button class="mt-4" onclick={signOutNow} disabled={signingOut}>{m.sign_out()}</Button>
+
+  {#if me.data.admin}
+    <h2 class="text-ink mt-10 text-lg font-semibold">{m.settings_admin()}</h2>
+    <Button class="mt-3" href="/admin/invites" icon="ui/users">{m.admin_invites()}</Button>
+  {/if}
+{/if}
+<h2 class={["text-ink text-lg font-semibold", me.data ? "mt-10" : "mt-6"]}>
+  {m.settings_appearance()}
+</h2>
 
 <section class={section} aria-labelledby="theme-label">
   <h3 id="theme-label" class="cp-label">{m.settings_theme()}</h3>

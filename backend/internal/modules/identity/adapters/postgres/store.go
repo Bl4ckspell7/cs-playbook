@@ -1,0 +1,281 @@
+// Package postgres keeps the identity module's data in Postgres, schema identity.
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/postgres/identitydb"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
+)
+
+// Store implements app.Store.
+type Store struct {
+	pool      *pgxpool.Pool
+	q         *identitydb.Queries
+	tx        pgx.Tx // set inside InTx
+	publisher *events.Publisher
+}
+
+var _ app.Store = (*Store)(nil)
+
+// New returns a store on pool that records events through publisher.
+func New(pool *pgxpool.Pool, publisher *events.Publisher) *Store {
+	return &Store{pool: pool, q: identitydb.New(pool), publisher: publisher}
+}
+
+// InTx runs fn in a transaction, or in the current one when there is one.
+func (s *Store) InTx(ctx context.Context, fn func(app.Store) error) error {
+	if s.tx != nil {
+		return fn(s)
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return fn(&Store{pool: s.pool, q: identitydb.New(tx), tx: tx, publisher: s.publisher})
+	})
+}
+
+// notFound turns pgx's "no rows" into the app's.
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return app.ErrNotFound
+	}
+	return err
+}
+
+// The unique keys whose violation the app expects.
+var taken = map[string]error{
+	"account_username_key": app.ErrUsernameTaken,
+	"login_pkey":           app.ErrLoginTaken,
+}
+
+func uniqueViolation(err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		if mapped, ok := taken[pe.ConstraintName]; ok {
+			return mapped
+		}
+	}
+	return err
+}
+
+// AccountByID implements app.Store.
+func (s *Store) AccountByID(ctx context.Context, id uuid.UUID) (app.Account, error) {
+	r, err := s.q.AccountByID(ctx, id)
+	if err != nil {
+		return app.Account{}, notFound(err)
+	}
+	return app.Account{ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Admin: r.Admin, CreatedAt: r.CreatedAt}, nil
+}
+
+// AccountByLogin implements app.Store.
+func (s *Store) AccountByLogin(ctx context.Context, provider, subject string) (app.Account, error) {
+	r, err := s.q.AccountByLogin(ctx, identitydb.AccountByLoginParams{Provider: provider, Subject: subject})
+	if err != nil {
+		return app.Account{}, notFound(err)
+	}
+	return app.Account{ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Admin: r.Admin, CreatedAt: r.CreatedAt}, nil
+}
+
+// CreateAccount implements app.Store.
+func (s *Store) CreateAccount(ctx context.Context, a app.NewAccount) (app.Account, error) {
+	r, err := s.q.InsertAccount(ctx, identitydb.InsertAccountParams{
+		Username: a.Username, DisplayName: a.DisplayName, InvitedBy: a.InvitedBy, InviteID: a.InviteID,
+	})
+	if err != nil {
+		return app.Account{}, uniqueViolation(err)
+	}
+	return app.Account{ID: r.ID, Username: a.Username, DisplayName: a.DisplayName, CreatedAt: r.CreatedAt}, nil
+}
+
+// CreateLogin implements app.Store.
+func (s *Store) CreateLogin(ctx context.Context, provider, subject string, account uuid.UUID) error {
+	err := s.q.InsertLogin(ctx, identitydb.InsertLoginParams{Provider: provider, Subject: subject, AccountID: account})
+	return uniqueViolation(err)
+}
+
+// TouchLogin implements app.Store.
+func (s *Store) TouchLogin(ctx context.Context, provider, subject string, now time.Time) error {
+	return s.q.TouchLogin(ctx, identitydb.TouchLoginParams{Now: now, Provider: provider, Subject: subject})
+}
+
+// GrantAdmin implements app.Store.
+func (s *Store) GrantAdmin(ctx context.Context, account uuid.UUID, by *uuid.UUID) error {
+	return s.q.InsertAdmin(ctx, identitydb.InsertAdminParams{AccountID: account, GrantedBy: by})
+}
+
+// AdminExists implements app.Store.
+func (s *Store) AdminExists(ctx context.Context) (bool, error) {
+	return s.q.AdminExists(ctx)
+}
+
+// AccountCreated implements app.Store.
+func (s *Store) AccountCreated(ctx context.Context, e app.AccountCreated) error {
+	if s.tx == nil {
+		return errors.New("identity: AccountCreated outside a transaction")
+	}
+	_, err := s.publisher.Publish(ctx, s.tx, events.Event{Type: app.AccountCreatedEvent, Payload: e})
+	return err
+}
+
+// CreateSession implements app.Store.
+func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, account uuid.UUID, now, expires time.Time) error {
+	if err := s.q.DeleteExpiredSessions(ctx, now); err != nil {
+		return err
+	}
+	return s.q.InsertSession(ctx, identitydb.InsertSessionParams{
+		TokenHash: tokenHash, AccountID: account, Now: now, ExpiresAt: expires,
+	})
+}
+
+// SessionByToken implements app.Store.
+func (s *Store) SessionByToken(ctx context.Context, tokenHash []byte, now time.Time) (app.Session, error) {
+	r, err := s.q.SessionByToken(ctx, identitydb.SessionByTokenParams{TokenHash: tokenHash, Now: now})
+	if err != nil {
+		return app.Session{}, notFound(err)
+	}
+	return app.Session{ID: r.ID, AccountID: r.AccountID, Admin: r.Admin, LastSeenAt: r.LastSeenAt, ExpiresAt: r.ExpiresAt}, nil
+}
+
+// ExtendSession implements app.Store.
+func (s *Store) ExtendSession(ctx context.Context, id uuid.UUID, now, expires time.Time) error {
+	return s.q.ExtendSession(ctx, identitydb.ExtendSessionParams{ID: id, Now: now, ExpiresAt: expires})
+}
+
+// DeleteSession implements app.Store.
+func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	return s.q.DeleteSession(ctx, tokenHash)
+}
+
+// CreateFlow implements app.Store.
+func (s *Store) CreateFlow(ctx context.Context, stateHash []byte, f app.Flow, now time.Time) error {
+	if err := s.q.DeleteExpiredFlows(ctx, now); err != nil {
+		return err
+	}
+	return s.q.InsertFlow(ctx, identitydb.InsertFlowParams{
+		StateHash: stateHash, Provider: f.Provider, ReturnTo: f.ReturnTo, InviteID: f.InviteID,
+		Now: now, ExpiresAt: f.ExpiresAt,
+	})
+}
+
+// FlowByState implements app.Store.
+func (s *Store) FlowByState(ctx context.Context, stateHash []byte, now time.Time, lock bool) (app.Flow, error) {
+	var r identitydb.FlowByStateRow
+	var err error
+	if lock {
+		var lr identitydb.LockFlowByStateRow
+		lr, err = s.q.LockFlowByState(ctx, identitydb.LockFlowByStateParams{StateHash: stateHash, Now: now})
+		r = identitydb.FlowByStateRow(lr)
+	} else {
+		r, err = s.q.FlowByState(ctx, identitydb.FlowByStateParams{StateHash: stateHash, Now: now})
+	}
+	if err != nil {
+		return app.Flow{}, notFound(err)
+	}
+	return app.Flow{
+		ID: r.ID, Provider: r.Provider, ReturnTo: r.ReturnTo, InviteID: r.InviteID,
+		Subject: deref(r.Subject), Name: deref(r.Name), ExpiresAt: r.ExpiresAt,
+	}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// SetFlowIdentity implements app.Store.
+func (s *Store) SetFlowIdentity(ctx context.Context, id uuid.UUID, subject, name string, expires time.Time) error {
+	return s.q.SetFlowIdentity(ctx, identitydb.SetFlowIdentityParams{
+		ID: id, Subject: &subject, Name: &name, ExpiresAt: expires,
+	})
+}
+
+// DeleteFlow implements app.Store.
+func (s *Store) DeleteFlow(ctx context.Context, id uuid.UUID) error {
+	return s.q.DeleteFlow(ctx, id)
+}
+
+// CreateInvite implements app.Store.
+func (s *Store) CreateInvite(ctx context.Context, codeHash []byte, i app.NewInvite, now time.Time) (uuid.UUID, error) {
+	return s.q.InsertInvite(ctx, identitydb.InsertInviteParams{
+		CodeHash: codeHash, Note: i.Note, GrantsAdmin: i.GrantsAdmin, MaxUses: int32(i.MaxUses), //nolint:gosec // at most domain.InviteMaxUses
+		CreatedBy: i.CreatedBy, Now: now, ExpiresAt: i.ExpiresAt,
+	})
+}
+
+func invite(r identitydb.ListInvitesRow) app.Invite {
+	return app.Invite{
+		ID: r.ID, Note: r.Note, GrantsAdmin: r.GrantsAdmin, MaxUses: int(r.MaxUses), Uses: int(r.Uses),
+		CreatedByUsername: deref(r.CreatedByUsername), CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt,
+		RevokedAt: r.RevokedAt,
+	}
+}
+
+// InviteByCode implements app.Store.
+func (s *Store) InviteByCode(ctx context.Context, codeHash []byte) (app.Invite, error) {
+	r, err := s.q.InviteByCode(ctx, codeHash)
+	if err != nil {
+		return app.Invite{}, notFound(err)
+	}
+	return invite(identitydb.ListInvitesRow{ID: r.ID, Note: r.Note, GrantsAdmin: r.GrantsAdmin, MaxUses: r.MaxUses,
+		Uses: r.Uses, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt}), nil
+}
+
+// InviteByID implements app.Store.
+func (s *Store) InviteByID(ctx context.Context, id uuid.UUID) (app.Invite, error) {
+	r, err := s.q.InviteByID(ctx, id)
+	if err != nil {
+		return app.Invite{}, notFound(err)
+	}
+	return invite(identitydb.ListInvitesRow{ID: r.ID, Note: r.Note, GrantsAdmin: r.GrantsAdmin, MaxUses: r.MaxUses,
+		Uses: r.Uses, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt}), nil
+}
+
+// UseInvite implements app.Store.
+func (s *Store) UseInvite(ctx context.Context, id uuid.UUID, now time.Time) (app.UsedInvite, error) {
+	r, err := s.q.UseInvite(ctx, identitydb.UseInviteParams{ID: id, Now: now})
+	if err != nil {
+		return app.UsedInvite{}, notFound(err)
+	}
+	return app.UsedInvite{GrantsAdmin: r.GrantsAdmin, CreatedBy: r.CreatedBy}, nil
+}
+
+// ListInvites implements app.Store.
+func (s *Store) ListInvites(ctx context.Context, now time.Time) ([]app.Invite, error) {
+	rows, err := s.q.ListInvites(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.Invite, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, invite(r))
+	}
+	return out, nil
+}
+
+// RevokeInvite implements app.Store.
+func (s *Store) RevokeInvite(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	n, err := s.q.RevokeInvite(ctx, identitydb.RevokeInviteParams{ID: id, Now: now})
+	return n > 0, err
+}
+
+// LockBootstrap implements app.Store.
+func (s *Store) LockBootstrap(ctx context.Context) error {
+	if s.tx == nil {
+		return errors.New("identity: LockBootstrap outside a transaction")
+	}
+	return s.q.LockBootstrap(ctx)
+}
+
+// RevokeBootstrapInvites implements app.Store.
+func (s *Store) RevokeBootstrapInvites(ctx context.Context, now time.Time) error {
+	return s.q.RevokeBootstrapInvites(ctx, now)
+}

@@ -25,6 +25,7 @@ var statusOf = map[apperr.Kind]int{
 	apperr.Forbidden:       http.StatusForbidden,
 	apperr.NotFound:        http.StatusNotFound,
 	apperr.Conflict:        http.StatusConflict,
+	apperr.Gone:            http.StatusGone,
 }
 
 // methods are the ones an Allow header can list.
@@ -77,6 +78,8 @@ func (e errorWriter) rejected(_ context.Context, err error, w http.ResponseWrite
 		httpx.WriteProblem(w, r, http.StatusMethodNotAllowed, "")
 	case tooLarge(err):
 		httpx.WriteProblem(w, r, http.StatusRequestEntityTooLarge, tooLargeDetail)
+	case opts.StatusCode == http.StatusUnauthorized:
+		httpx.WriteProblem(w, r, http.StatusUnauthorized, "Not signed in.")
 	case opts.StatusCode == http.StatusBadRequest:
 		httpx.WriteProblem(w, r, http.StatusBadRequest, requestErrorDetail(err))
 	case opts.StatusCode >= http.StatusInternalServerError:

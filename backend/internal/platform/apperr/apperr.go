@@ -14,6 +14,7 @@ const (
 	Forbidden                       // the actor may not do this
 	NotFound                        // the thing doesn't exist, or the actor may not know it does
 	Conflict                        // the thing changed or exists already
+	Gone                            // the thing existed but can't be used any more (expired, used up)
 )
 
 // Error is an expected failure. Detail is written for the user and shown to them.

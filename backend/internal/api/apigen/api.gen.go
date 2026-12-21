@@ -22,20 +22,109 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for InviteStatus.
+const (
+	InviteStatusActive  InviteStatus = "active"
+	InviteStatusExpired InviteStatus = "expired"
+	InviteStatusRevoked InviteStatus = "revoked"
+	InviteStatusUsed    InviteStatus = "used"
+)
+
+// Valid indicates whether the value is a known member of the InviteStatus enum.
+func (e InviteStatus) Valid() bool {
+	switch e {
+	case InviteStatusActive:
+		return true
+	case InviteStatusExpired:
+		return true
+	case InviteStatusRevoked:
+		return true
+	case InviteStatusUsed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
+	// Admin Whether the account runs the instance.
+	Admin       bool               `json:"admin"`
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
 	Username    string             `json:"username"`
 }
+
+// CreatedInvite defines model for CreatedInvite.
+type CreatedInvite struct {
+	Invite Invite `json:"invite"`
+	Url    string `json:"url"`
+}
+
+// Invite defines model for Invite.
+type Invite struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy The username of the admin who made it; null for the bootstrap command's links.
+	CreatedBy   *string            `json:"createdBy"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	GrantsAdmin bool               `json:"grantsAdmin"`
+	Id          openapi_types.UUID `json:"id"`
+	MaxUses     int                `json:"maxUses"`
+	Note        string             `json:"note"`
+	RevokedAt   *time.Time         `json:"revokedAt"`
+	Status      InviteStatus       `json:"status"`
+	Uses        int                `json:"uses"`
+}
+
+// InviteCheck defines model for InviteCheck.
+type InviteCheck struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// GrantsAdmin Whether the account made through it becomes an admin (the bootstrap link).
+	GrantsAdmin bool `json:"grantsAdmin"`
+}
+
+// InviteList defines model for InviteList.
+type InviteList struct {
+	Invites []Invite `json:"invites"`
+}
+
+// InviteRequest defines model for InviteRequest.
+type InviteRequest struct {
+	// ExpiresInDays 1, 7 or 30.
+	ExpiresInDays int `json:"expiresInDays"`
+
+	// MaxUses 1 to 50 sign-ups.
+	MaxUses int `json:"maxUses"`
+
+	// Note Who it is for; up to 80 characters.
+	Note *string `json:"note,omitempty"`
+}
+
+// InviteStatus defines model for InviteStatus.
+type InviteStatus string
 
 // Meta defines model for Meta.
 type Meta struct {
 	BuiltAt *time.Time `json:"builtAt"`
 
 	// Commit The commit the server was built from, `unknown` if it doesn't know.
-	Commit  string `json:"commit"`
-	Version string `json:"version"`
+	Commit string `json:"commit"`
+
+	// SignInMethods The ways to sign in on this instance, for `POST /sign-in/{provider}`.
+	SignInMethods []string `json:"signInMethods"`
+	Version       string   `json:"version"`
+}
+
+// PendingSignUp defines model for PendingSignUp.
+type PendingSignUp struct {
+	// DisplayName A suggestion from the provider's name; may be empty.
+	DisplayName string `json:"displayName"`
+	Provider    string `json:"provider"`
+
+	// Username A suggestion from the provider's name; may be empty.
+	Username string `json:"username"`
 }
 
 // Problem defines model for Problem.
@@ -53,14 +142,79 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// SignInRedirect defines model for SignInRedirect.
+type SignInRedirect struct {
+	Url string `json:"url"`
+}
+
+// SignInRequest defines model for SignInRequest.
+type SignInRequest struct {
+	// Hint A name the person typed, for methods that take one.
+	Hint *string `json:"hint,omitempty"`
+
+	// Invite An invite code, so a new account can be made.
+	Invite *string `json:"invite,omitempty"`
+
+	// ReturnTo A path on this site to come back to. Anything else leads to `/`.
+	ReturnTo *string `json:"returnTo,omitempty"`
+}
+
+// SignUpRequest defines model for SignUpRequest.
+type SignUpRequest struct {
+	// DisplayName 1 to 32 characters.
+	DisplayName string `json:"displayName"`
+
+	// Username 3 to 24 letters a–z, digits, `_` and `-`; unique ignoring case.
+	Username string `json:"username"`
+}
+
+// SignedUp defines model for SignedUp.
+type SignedUp struct {
+	Account  Account `json:"account"`
+	ReturnTo string  `json:"returnTo"`
+}
+
+// CreateInviteJSONRequestBody defines body for CreateInvite for application/json ContentType.
+type CreateInviteJSONRequestBody = InviteRequest
+
+// StartSignInJSONRequestBody defines body for StartSignIn for application/json ContentType.
+type StartSignInJSONRequestBody = SignInRequest
+
+// SignUpJSONRequestBody defines body for SignUp for application/json ContentType.
+type SignUpJSONRequestBody = SignUpRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListInvites List the instance invites
+	// (GET /admin/invites)
+	ListInvites(w http.ResponseWriter, r *http.Request)
+	// CreateInvite Create an instance invite
+	// (POST /admin/invites)
+	CreateInvite(w http.ResponseWriter, r *http.Request)
+	// RevokeInvite Revoke an instance invite
+	// (DELETE /admin/invites/{id})
+	RevokeInvite(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetInvite Check an invite
+	// (GET /invites/{code})
+	GetInvite(w http.ResponseWriter, r *http.Request, code string)
 	// GetMe The signed-in account
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// GetMeta Instance facts
 	// (GET /meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
+	// SignOut Sign out
+	// (DELETE /session)
+	SignOut(w http.ResponseWriter, r *http.Request)
+	// StartSignIn Start signing in
+	// (POST /sign-in/{provider})
+	StartSignIn(w http.ResponseWriter, r *http.Request, provider string)
+	// GetSignUp The sign-up waiting for this browser
+	// (GET /sign-up)
+	GetSignUp(w http.ResponseWriter, r *http.Request)
+	// SignUp Create the account and sign in
+	// (POST /sign-up)
+	SignUp(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -71,6 +225,86 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListInvites(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInvites(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateInvite operation middleware
+func (siw *ServerInterfaceWrapper) CreateInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeInvite operation middleware
+func (siw *ServerInterfaceWrapper) RevokeInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeInvite(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInvite operation middleware
+func (siw *ServerInterfaceWrapper) GetInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "code" -------------
+	var code string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "code", r.PathValue("code"), &code, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInvite(w, r, code)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +325,74 @@ func (siw *ServerInterfaceWrapper) GetMeta(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMeta(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SignOut operation middleware
+func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignOut(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSignIn(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSignUp operation middleware
+func (siw *ServerInterfaceWrapper) GetSignUp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignUp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SignUp operation middleware
+func (siw *ServerInterfaceWrapper) SignUp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignUp(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -222,11 +524,302 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/meta", wrapper.GetMeta)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/session", wrapper.SignOut)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sign-in/{provider}", wrapper.StartSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sign-up", wrapper.GetSignUp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sign-up", wrapper.SignUp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/invites/{code}", wrapper.GetInvite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/invites", wrapper.ListInvites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/invites", wrapper.CreateInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/invites/{id}", wrapper.RevokeInvite)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListInvitesRequestObject struct {
+}
+
+type ListInvitesResponseObject interface {
+	VisitListInvitesResponse(w http.ResponseWriter) error
+}
+
+type ListInvites200JSONResponse InviteList
+
+func (response ListInvites200JSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListInvites401ApplicationProblemPlusJSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvites403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListInvites403ApplicationProblemPlusJSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInvitesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListInvitesdefaultApplicationProblemPlusJSONResponse) VisitListInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInviteRequestObject struct {
+	Body *CreateInviteJSONRequestBody
+}
+
+type CreateInviteResponseObject interface {
+	VisitCreateInviteResponse(w http.ResponseWriter) error
+}
+
+type CreateInvite201JSONResponse CreatedInvite
+
+func (response CreateInvite201JSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateInvite400ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvite401ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInvite403ApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateInvitedefaultApplicationProblemPlusJSONResponse) VisitCreateInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInviteRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type RevokeInviteResponseObject interface {
+	VisitRevokeInviteResponse(w http.ResponseWriter) error
+}
+
+type RevokeInvite204Response struct {
+}
+
+func (response RevokeInvite204Response) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeInvite401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeInvite401ApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeInvite403ApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeInvite404ApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeInvitedefaultApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInviteRequestObject struct {
+	Code string `json:"code"`
+}
+
+type GetInviteResponseObject interface {
+	VisitGetInviteResponse(w http.ResponseWriter) error
+}
+
+type GetInvite200JSONResponse InviteCheck
+
+func (response GetInvite200JSONResponse) VisitGetInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvite404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInvite404ApplicationProblemPlusJSONResponse) VisitGetInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInvitedefaultApplicationProblemPlusJSONResponse) VisitGetInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -320,14 +913,335 @@ func (response GetMetadefaultApplicationProblemPlusJSONResponse) VisitGetMetaRes
 	return err
 }
 
+type SignOutRequestObject struct {
+}
+
+type SignOutResponseObject interface {
+	VisitSignOutResponse(w http.ResponseWriter) error
+}
+
+type SignOut204Response struct {
+}
+
+func (response SignOut204Response) VisitSignOutResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SignOut401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SignOut401ApplicationProblemPlusJSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignOutdefaultApplicationProblemPlusJSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignInRequestObject struct {
+	Provider string `json:"provider"`
+	Body     *StartSignInJSONRequestBody
+}
+
+type StartSignInResponseObject interface {
+	VisitStartSignInResponse(w http.ResponseWriter) error
+}
+
+type StartSignIn200JSONResponse SignInRedirect
+
+func (response StartSignIn200JSONResponse) VisitStartSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignIn400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartSignIn400ApplicationProblemPlusJSONResponse) VisitStartSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSignIn404ApplicationProblemPlusJSONResponse) VisitStartSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignIn410ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSignIn410ApplicationProblemPlusJSONResponse) VisitStartSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSignIndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartSignIndefaultApplicationProblemPlusJSONResponse) VisitStartSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUpRequestObject struct {
+}
+
+type GetSignUpResponseObject interface {
+	VisitGetSignUpResponse(w http.ResponseWriter) error
+}
+
+type GetSignUp200JSONResponse PendingSignUp
+
+func (response GetSignUp200JSONResponse) VisitGetSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUp401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSignUp401ApplicationProblemPlusJSONResponse) VisitGetSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUp410ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSignUp410ApplicationProblemPlusJSONResponse) VisitGetSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSignUpdefaultApplicationProblemPlusJSONResponse) VisitGetSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUpRequestObject struct {
+	Body *SignUpJSONRequestBody
+}
+
+type SignUpResponseObject interface {
+	VisitSignUpResponse(w http.ResponseWriter) error
+}
+
+type SignUp201JSONResponse SignedUp
+
+func (response SignUp201JSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SignUp400ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp401ApplicationProblemPlusJSONResponse Problem
+
+func (response SignUp401ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp409ApplicationProblemPlusJSONResponse Problem
+
+func (response SignUp409ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp410ApplicationProblemPlusJSONResponse Problem
+
+func (response SignUp410ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignUpdefaultApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListInvites List the instance invites
+	// (GET /admin/invites)
+	ListInvites(ctx context.Context, request ListInvitesRequestObject) (ListInvitesResponseObject, error)
+	// CreateInvite Create an instance invite
+	// (POST /admin/invites)
+	CreateInvite(ctx context.Context, request CreateInviteRequestObject) (CreateInviteResponseObject, error)
+	// RevokeInvite Revoke an instance invite
+	// (DELETE /admin/invites/{id})
+	RevokeInvite(ctx context.Context, request RevokeInviteRequestObject) (RevokeInviteResponseObject, error)
+	// GetInvite Check an invite
+	// (GET /invites/{code})
+	GetInvite(ctx context.Context, request GetInviteRequestObject) (GetInviteResponseObject, error)
 	// GetMe The signed-in account
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// GetMeta Instance facts
 	// (GET /meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
+	// SignOut Sign out
+	// (DELETE /session)
+	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
+	// StartSignIn Start signing in
+	// (POST /sign-in/{provider})
+	StartSignIn(ctx context.Context, request StartSignInRequestObject) (StartSignInResponseObject, error)
+	// GetSignUp The sign-up waiting for this browser
+	// (GET /sign-up)
+	GetSignUp(ctx context.Context, request GetSignUpRequestObject) (GetSignUpResponseObject, error)
+	// SignUp Create the account and sign in
+	// (POST /sign-up)
+	SignUp(ctx context.Context, request SignUpRequestObject) (SignUpResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -370,6 +1284,113 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListInvites operation middleware
+func (sh *strictHandler) ListInvites(w http.ResponseWriter, r *http.Request) {
+	var request ListInvitesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInvites(ctx, request.(ListInvitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInvites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInvitesResponseObject); ok {
+		if err := validResponse.VisitListInvitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateInvite operation middleware
+func (sh *strictHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
+	var request CreateInviteRequestObject
+
+	var body CreateInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateInvite(ctx, request.(CreateInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateInviteResponseObject); ok {
+		if err := validResponse.VisitCreateInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeInvite operation middleware
+func (sh *strictHandler) RevokeInvite(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RevokeInviteRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeInvite(ctx, request.(RevokeInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeInviteResponseObject); ok {
+		if err := validResponse.VisitRevokeInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInvite operation middleware
+func (sh *strictHandler) GetInvite(w http.ResponseWriter, r *http.Request, code string) {
+	var request GetInviteRequestObject
+
+	request.Code = code
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInvite(ctx, request.(GetInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInviteResponseObject); ok {
+		if err := validResponse.VisitGetInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
@@ -420,27 +1441,166 @@ func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// SignOut operation middleware
+func (sh *strictHandler) SignOut(w http.ResponseWriter, r *http.Request) {
+	var request SignOutRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignOut(ctx, request.(SignOutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignOut")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignOutResponseObject); ok {
+		if err := validResponse.VisitSignOutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSignIn operation middleware
+func (sh *strictHandler) StartSignIn(w http.ResponseWriter, r *http.Request, provider string) {
+	var request StartSignInRequestObject
+
+	request.Provider = provider
+
+	var body StartSignInJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSignIn(ctx, request.(StartSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSignInResponseObject); ok {
+		if err := validResponse.VisitStartSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignUp operation middleware
+func (sh *strictHandler) GetSignUp(w http.ResponseWriter, r *http.Request) {
+	var request GetSignUpRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignUp(ctx, request.(GetSignUpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignUp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignUpResponseObject); ok {
+		if err := validResponse.VisitGetSignUpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignUp operation middleware
+func (sh *strictHandler) SignUp(w http.ResponseWriter, r *http.Request) {
+	var request SignUpRequestObject
+
+	var body SignUpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignUp(ctx, request.(SignUpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignUp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignUpResponseObject); ok {
+		if err := validResponse.VisitSignUpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"tFVtj9w0EP4rowGpIJLsHr0KXfi0qmhZwaFTQQLpurp4k8nGvcQO9uSWVZX/jmwn2derWiS+2Z4XP/PM",
-	"20fMddNqRYotph/RkG21suQvd0ava2rcMdeKSbE7iratZS5YajVrg8Z3H6xWTmbzihrhTl8bKjHFr2Z7",
-	"/7MgtbPRb9/3ERZkcyNb5w5TXCh49+Y13Fy/+gEG5wk6tcHWuV7kue4CltbolgzLgLeQtq3F7jfRkLvy",
-	"riVM0bKRaoN9hLJwz6U2jWBMsetkgdG5WmfJqMs++ggN/d1JQwWm9+jtJ/XoCMBq8qzXHyhn5/mWWJzD",
-	"Xney5gUfYSsEU8zSew1u7kcQEaqurnHVRy53jfSGxyz+UREEGXBFYMk8kYGtsOD/gtLoJoKsU49Kb1UG",
-	"sgTJUGiy6gWDe0wuEfNExsqQ6E/zMipOCKMpyEu0HNTZSUKJhazP4/uzEgxbUgxbo9UGpAKupIVcWIpg",
-	"ayQzKSi18eG7BF2MRyrLQuV0XBVGxoZKMuQkF6xcoGR5WZzjuhWcV2T9r9lf8bugGS+LDMbGgopEQQaE",
-	"Kg5zU+vNRYiWBXeei0b8I5uuwfTVzU2EjVThdj2fT2ZSMW3IODuWXF9ugvBwinxZkGJZygH80Ho/QibW",
-	"uuN0XQv1mMG2IhVQe1hgxc66yhF17dB/Locn1eKlI+Qp5EOiz4vGUUN5ZyTvfneTIdSLJevq7rXWj9IH",
-	"KV1sebhGGJoaHx5+1pbj3LYPg8EeomjlL7QLk0mqUl/urcXd0tOQ29j1+1rrR9jSGkTbghybTKsEfnoi",
-	"swMyRhsnEOfT7b36JntuombfwrbSliCbqMig+ewaS967wGqZk7KBjTHJBlN8e/dr/DKZx1rVuz03R6/7",
-	"OsLDSBd3SzwYBnjlFHVLSrQSU3yZXCVXGGEruPJZmYVRuiE/qVx/+1BdA+Fb4lvyuT7YO9/P55/YOV+2",
-	"a8ZlcWHXuEyKIB5a0RcDrKnWamOBdeIiu55fPffJhHq/0twnpehq/gIbV8xd0wizG1BZuVFUxFKN+DBC",
-	"Fhsbdo5LIu9w5exmzbBSnmeXxf/Jr/f/DLnjfH1hYagWP/ZcexTJf6dq6HtM71eHxC2H36AUOdsDxjxF",
-	"q/7E9mxa3K9658/PY+sVOlNjijPRytnTFfaryeXpTHjjfgQ/KsMiGiNP9p3lUfTRqelQn9Yz4/IeS3Vg",
-	"NWW7X/X/DgA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

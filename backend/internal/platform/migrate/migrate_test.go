@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 
@@ -53,8 +54,18 @@ func TestUpIsIdempotentAndLeavesNothingPending(t *testing.T) {
 // A database nobody migrated must be reported as behind, not crash the check.
 func TestEmptyDatabaseIsBehind(t *testing.T) {
 	pool := pgtest.New(t)
-	for _, schema := range []string{"events", "river"} {
-		if _, err := pool.Exec(t.Context(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+	// Every schema the migrations made, whichever modules exist.
+	rows, err := pool.Query(t.Context(), `SELECT nspname FROM pg_namespace
+		WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'public')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(schemas) == 0 {
+		t.Fatalf("schemas %v: %v", schemas, err)
+	}
+	for _, schema := range schemas {
+		if _, err := pool.Exec(t.Context(), "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
 			t.Fatal(err)
 		}
 	}

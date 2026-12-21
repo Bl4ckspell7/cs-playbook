@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -20,6 +21,8 @@ type Config struct {
 	HTTPAddr    string
 	LogLevel    slog.Level
 	LogFormat   string
+	// PublicURL is where users open the app. Only the commands that need it require it.
+	PublicURL Origin
 }
 
 const (
@@ -30,6 +33,7 @@ const (
 	envHTTPAddr    = "CSP_HTTP_ADDR"
 	envLogLevel    = "CSP_LOG_LEVEL"
 	envLogFormat   = "CSP_LOG_FORMAT"
+	envPublicURL   = "CSP_PUBLIC_URL"
 )
 
 // The accepted values of CSP_LOG_FORMAT.
@@ -39,7 +43,7 @@ const (
 )
 
 var (
-	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat}
+	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL}
 	secretVars = []string{envDatabaseURL}
 )
 
@@ -78,9 +82,55 @@ func Load(environ []string) (Config, error) {
 	if cfg.LogFormat != FormatJSON && cfg.LogFormat != FormatText {
 		errs = append(errs, fmt.Errorf("%s must be %q or %q, not %q", envLogFormat, FormatJSON, FormatText, cfg.LogFormat))
 	}
+	if raw := env[envPublicURL]; raw != "" {
+		if cfg.PublicURL, err = parseOrigin(raw); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", envPublicURL, err))
+		}
+	}
 
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 	return cfg, errors.Join(errs...)
+}
+
+// RequirePublicURL fails when CSP_PUBLIC_URL is not set, for the commands that build links or cookies.
+func (c Config) RequirePublicURL() error {
+	if c.PublicURL.Empty() {
+		return fmt.Errorf("%s is required: the address people open the app at, such as https://cs.example.org", envPublicURL)
+	}
+	return nil
+}
+
+// Origin is a scheme and host, such as https://cs.example.org: the app is served from the root.
+type Origin struct {
+	Scheme string
+	Host   string // with the port, if any
+}
+
+// Empty reports whether no origin is set.
+func (o Origin) Empty() bool { return o.Host == "" }
+
+// Secure reports whether the origin is served over HTTPS.
+func (o Origin) Secure() bool { return o.Scheme == "https" }
+
+// String renders the origin without a trailing slash.
+func (o Origin) String() string { return o.Scheme + "://" + o.Host }
+
+// Link returns the absolute URL of path, which starts with a slash.
+func (o Origin) Link(path string) string { return o.String() + path }
+
+func parseOrigin(raw string) (Origin, error) {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		return Origin{}, errors.New("not a URL")
+	case u.Scheme != "http" && u.Scheme != "https":
+		return Origin{}, fmt.Errorf("must start with https:// or http://, not %q", raw)
+	case u.Host == "" || u.User != nil || u.Opaque != "":
+		return Origin{}, fmt.Errorf("must be a scheme and a host, such as https://cs.example.org, not %q", raw)
+	case (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery:
+		return Origin{}, fmt.Errorf("must have no path, query or fragment: the app is served from the root, not %q", raw)
+	}
+	return Origin{Scheme: u.Scheme, Host: strings.ToLower(u.Host)}, nil
 }
 
 func known(key string) bool {

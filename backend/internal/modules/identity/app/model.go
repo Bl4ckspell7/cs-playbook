@@ -1,0 +1,88 @@
+package app
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/domain"
+)
+
+// Account is a person's account.
+type Account struct {
+	ID          uuid.UUID
+	Username    string
+	DisplayName string
+	Admin       bool
+	CreatedAt   time.Time
+}
+
+// NewAccount is an account to create.
+type NewAccount struct {
+	Username    string
+	DisplayName string
+	InvitedBy   *uuid.UUID
+	InviteID    *uuid.UUID
+}
+
+// AccountCreated is the event of a new account, for the modules that set things up for it.
+type AccountCreated struct {
+	AccountID uuid.UUID `json:"accountId"`
+	InviteID  uuid.UUID `json:"inviteId"`
+}
+
+// AccountCreatedEvent is the outbox type of AccountCreated.
+const AccountCreatedEvent = "identity.account_created"
+
+// Session is a signed-in browser.
+type Session struct {
+	ID         uuid.UUID
+	AccountID  uuid.UUID
+	Admin      bool
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+}
+
+// Flow is a sign-in in progress. Subject and Name are empty until the provider has answered.
+type Flow struct {
+	ID        uuid.UUID
+	Provider  string
+	ReturnTo  string
+	InviteID  *uuid.UUID
+	Subject   string
+	Name      string
+	ExpiresAt time.Time
+}
+
+// Invite lets people sign up.
+type Invite struct {
+	ID                uuid.UUID
+	Note              string
+	GrantsAdmin       bool
+	MaxUses           int
+	Uses              int
+	CreatedByUsername string // "" for the bootstrap command's links, or a deleted account
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	RevokedAt         *time.Time
+}
+
+// Status returns the invite's status at now.
+func (i Invite) Status(now time.Time) domain.InviteStatus {
+	return domain.InviteState{MaxUses: i.MaxUses, Uses: i.Uses, ExpiresAt: i.ExpiresAt, RevokedAt: i.RevokedAt}.Status(now)
+}
+
+// NewInvite is an invite to create.
+type NewInvite struct {
+	Note        string
+	GrantsAdmin bool
+	MaxUses     int
+	CreatedBy   *uuid.UUID
+	ExpiresAt   time.Time
+}
+
+// UsedInvite is what signing up needs from the invite it used.
+type UsedInvite struct {
+	GrantsAdmin bool
+	CreatedBy   *uuid.UUID
+}

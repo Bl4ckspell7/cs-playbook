@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/migrate"
@@ -23,7 +24,7 @@ func newServeCmd(build buildinfo.Info) *cobra.Command {
 		Short: "Run the web server",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			rt, closeRT, err := setup(cmd, "cs-playbook serve")
+			rt, closeRT, err := setup(cmd, "cs-playbook serve", true)
 			if err != nil {
 				return err
 			}
@@ -44,13 +45,21 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 		return err
 	}
 
-	apiHandler, err := api.NewHandler(api.Deps{Logger: rt.logger, Build: build})
+	svc, err := newIdentity(rt)
+	if err != nil {
+		return err
+	}
+	warnAboutSignIn(rt, svc.Methods())
+	secure := rt.cfg.PublicURL.Secure()
+	identity := httpapi.New(svc, httpapi.NewCookies(secure), rt.logger)
+	apiHandler, err := api.NewHandler(api.Deps{Logger: rt.logger, Build: build, Identity: identity})
 	if err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
 	httpx.RegisterHealth(mux, rt.pool, rt.logger)
 	mux.Handle("/api/", apiHandler)
+	mux.HandleFunc(httpapi.CallbackPattern, identity.Callback)
 	if files, ok := web.Files(); ok {
 		ui, err := webui.New(files)
 		if err != nil {
@@ -58,12 +67,26 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 		}
 		mux.Handle("/", ui)
 	}
-	handler := httpx.Chain(mux,
-		httpx.RequestID, httpx.SecurityHeaders, httpx.AccessLog(rt.logger), httpx.Recover(rt.logger))
+	handler := httpx.Chain(mux, httpx.RequestID, httpx.SecurityHeaders(secure), httpx.AccessLog(rt.logger),
+		httpx.Recover(rt.logger), httpx.CrossOrigin)
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", rt.cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", rt.cfg.HTTPAddr, err)
 	}
 	return httpx.Serve(ctx, ln, handler, rt.logger)
+}
+
+// warnAboutSignIn logs the sign-in setups that are only right for development.
+func warnAboutSignIn(rt *runtime, methods []string) {
+	if len(methods) == 0 {
+		rt.logger.Warn("no sign-in method is on: nobody can sign in or sign up")
+	}
+	if len(devProviders()) > 0 {
+		rt.logger.Warn("the dev sign-in is on: anyone can sign in as anyone; never run this build in production")
+	}
+	if !rt.cfg.PublicURL.Secure() {
+		rt.logger.Warn("CSP_PUBLIC_URL is plain http: the session cookie is not Secure; for development only",
+			"public_url", rt.cfg.PublicURL.String())
+	}
 }

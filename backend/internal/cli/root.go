@@ -29,7 +29,7 @@ func Execute(version, commit, date string) int {
 		SilenceErrors: true,
 	}
 	build := buildinfo.Resolve(version, commit, date)
-	root.AddCommand(newServeCmd(build), newWorkerCmd(), newMigrateCmd(), newVersionCmd(build))
+	root.AddCommand(newServeCmd(build), newWorkerCmd(), newMigrateCmd(), newBootstrapCmd(), newVersionCmd(build))
 
 	// SIGTERM is how Quadlet, systemd and Docker stop the process; both signals start a graceful stop.
 	// Once one arrived, the handler goes, so a second Ctrl-C kills a stop that takes too long.
@@ -50,10 +50,13 @@ type runtime struct {
 	pool   *pgxpool.Pool
 }
 
-// setup loads the configuration, builds the logger and connects to the database. The caller must call
-// close when done.
-func setup(cmd *cobra.Command, applicationName string) (rt *runtime, closeFn func(), err error) {
+// setup loads the configuration, builds the logger and connects to the database. Commands that build
+// links or cookies need the public URL. The caller must call close when done.
+func setup(cmd *cobra.Command, applicationName string, needsPublicURL bool) (rt *runtime, closeFn func(), err error) {
 	cfg, err := config.Load(os.Environ())
+	if err == nil && needsPublicURL {
+		err = cfg.RequirePublicURL()
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("configuration:\n%w", err)
 	}

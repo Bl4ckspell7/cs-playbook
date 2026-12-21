@@ -8,7 +8,8 @@ import (
 )
 
 type metaHandlers struct {
-	build buildinfo.Info
+	build         buildinfo.Info
+	signInMethods []string
 }
 
 func (h metaHandlers) GetMeta(context.Context, apigen.GetMetaRequestObject) (apigen.GetMetaResponseObject, error) {
@@ -16,5 +17,7 @@ func (h metaHandlers) GetMeta(context.Context, apigen.GetMetaRequestObject) (api
 		Version: h.build.Version,
 		Commit:  h.build.CommitOrUnknown(),
 		BuiltAt: h.build.BuiltAt(),
+		// Never null in JSON, even without any method.
+		SignInMethods: append([]string{}, h.signInMethods...),
 	}, nil
 }

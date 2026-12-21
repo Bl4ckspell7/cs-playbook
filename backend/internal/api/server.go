@@ -3,6 +3,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +15,8 @@ import (
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 )
@@ -22,15 +26,16 @@ const BasePath = "/api/v1"
 
 // Deps is what the handlers need.
 type Deps struct {
-	Logger *slog.Logger
-	Build  buildinfo.Info
+	Logger   *slog.Logger
+	Build    buildinfo.Info
+	Identity *httpapi.Handlers
 }
 
 // Server implements every operation in the spec. Each module contributes a handler set by embedding,
 // so an operation that no module implements, or that two do, fails the build.
 type Server struct {
 	metaHandlers
-	identityStub
+	*httpapi.Handlers
 }
 
 var _ apigen.StrictServerInterface = (*Server)(nil)
@@ -47,7 +52,10 @@ func NewHandler(d Deps) (http.Handler, error) {
 	}
 	errs := errorWriter{logger: d.Logger, router: router}
 
-	srv := &Server{metaHandlers: metaHandlers{build: d.Build}}
+	srv := &Server{
+		metaHandlers: metaHandlers{build: d.Build, signInMethods: d.Identity.Methods()},
+		Handlers:     d.Identity,
+	}
 	strict := apigen.NewStrictHandlerWithOptions(srv, nil, apigen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  errs.unreadable,
 		ResponseErrorHandlerFunc: errs.handlerFailed,
@@ -58,12 +66,33 @@ func NewHandler(d Deps) (http.Handler, error) {
 		ErrorHandlerFunc: errs.unreadable,
 	})
 	validate := nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
-		// No operation can check a session before the identity module exists.
-		Options:               openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
+		Options:               openapi3filter.Options{AuthenticationFunc: authenticate},
 		ErrorHandlerWithOpts:  errs.rejected,
 		SilenceServersWarning: true, // the server URL is a path; any host matches
 	})
-	return httpx.Chain(operations, noStore, limitBodies(router), validate), nil
+	return httpx.Chain(operations, noStore, limitBodies(router), d.Identity.Authenticate, validate), nil
+}
+
+// errNotSignedIn fails an operation's security requirement; the validator answers it with a 401.
+var errNotSignedIn = errors.New("not signed in")
+
+// authenticate checks an operation's security scheme against what the identity middleware found:
+// a session's actor, or a sign-in in progress.
+func authenticate(_ context.Context, in *openapi3filter.AuthenticationInput) error {
+	ctx := in.RequestValidationInput.Request.Context()
+	switch in.SecuritySchemeName {
+	case "sessionCookie":
+		if actor.From(ctx).SignedIn() {
+			return nil
+		}
+	case "signInCookie":
+		if httpapi.HasSignIn(ctx) {
+			return nil
+		}
+	default:
+		return fmt.Errorf("security scheme %q has no check", in.SecuritySchemeName)
+	}
+	return errNotSignedIn
 }
 
 // MaxBody caps a request body: the validator reads a body whole, so an uncapped one would be read

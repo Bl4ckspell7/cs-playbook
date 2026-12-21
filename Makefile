@@ -1,4 +1,6 @@
 BINARY  := bin/cs-playbook
+# The browser tests' binary: the web app inside and the dev sign-in on. Never ship it.
+E2E_BINARY := bin/cs-playbook-e2e
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -23,6 +25,9 @@ PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/t
 
 # Matches deploy/compose.dev.yml; local-only credentials.
 DEV_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/cs_playbook?sslmode=disable
+# Where you open the app in development: Vite, which sends /api and /auth on to the Go server.
+DEV_PUBLIC_URL   ?= http://localhost:5173
+DEV_ENV          = CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_PUBLIC_URL='$(DEV_PUBLIC_URL)' CSP_LOG_FORMAT=text
 DEV_COMPOSE      := $(ENGINE) compose -f deploy/compose.dev.yml
 
 # The browser tests get a database of their own on the dev Postgres, new for each run.
@@ -45,9 +50,9 @@ else
 E2E_USER = $(if $(findstring rootless,$(shell $(ENGINE) info -f '{{.SecurityOptions}}' 2>/dev/null)),,--user $$(id -u):$$(id -g) -e HOME=/tmp)
 endif
 
-.PHONY: help build build-go gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet tidy \
-	check-gen check-gen-go check-gen-web web-install web-build web-check web-dev e2e e2e-db \
-	dev dev-db dev-db-down dev-migrate dev-serve dev-worker clean
+.PHONY: help build build-go build-e2e gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet \
+	tidy check-gen check-gen-go check-gen-web web-install web-build web-check web-dev e2e e2e-db \
+	dev dev-db dev-db-down dev-migrate dev-serve dev-worker dev-bootstrap clean
 
 ## help: list targets
 help:
@@ -60,6 +65,10 @@ build: web-build
 ## build-go: compile the binary without the web app (no Bun or Node needed)
 build-go:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o $(BINARY) ./backend/cmd/cs-playbook
+
+# The binary for the browser tests, with the dev sign-in.
+build-e2e: web-build
+	CGO_ENABLED=0 go build -tags embedui,devlogin -trimpath -ldflags="$(LDFLAGS)" -o $(E2E_BINARY) ./backend/cmd/cs-playbook
 
 ## gen: regenerate the API server and the web app's API types (from api/openapi.yaml) and the query code
 gen: gen-go gen-web
@@ -132,17 +141,17 @@ web-check:
 
 ## e2e: build, then run the browser tests in the Playwright image (E2E_ARGS="--project=phone -g theme")
 # label=disable: on SELinux hosts the container may not read the mounted repo otherwise.
-e2e: build e2e-db
+e2e: build-e2e e2e-db
 	$(ENGINE) run --rm --init --ipc=host --network host --security-opt label=disable $(E2E_USER) \
 		-v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)/web" \
 		-e CI -e CSP_DATABASE_URL='$(E2E_DATABASE_URL)' \
 		$(PLAYWRIGHT_IMAGE) $(if $(E2E_CPUS),taskset -c $(E2E_CPUS)) \
 		node node_modules/@playwright/test/cli.js test $(E2E_ARGS)
 
-e2e-db: build dev-db
+e2e-db: build-e2e dev-db
 	$(DEV_COMPOSE) exec -T postgres dropdb -U cs_playbook --if-exists --force $(E2E_DB)
 	$(DEV_COMPOSE) exec -T postgres createdb -U cs_playbook $(E2E_DB)
-	CSP_DATABASE_URL='$(E2E_DATABASE_URL)' CSP_LOG_FORMAT=text $(BINARY) migrate up
+	CSP_DATABASE_URL='$(E2E_DATABASE_URL)' CSP_LOG_FORMAT=text $(E2E_BINARY) migrate up
 
 ## web-dev: run the web app on :5173 with Vite; it sends /api to dev-serve on :8080
 web-dev:
@@ -162,15 +171,19 @@ dev-db-down:
 
 ## dev-migrate: migrate the local database
 dev-migrate:
-	CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_LOG_FORMAT=text go run ./backend/cmd/cs-playbook migrate up
+	$(DEV_ENV) go run ./backend/cmd/cs-playbook migrate up
 
-## dev-serve: run the web server against the local database
+## dev-serve: run the web server against the local database, with the dev sign-in
 dev-serve:
-	CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_LOG_FORMAT=text go run ./backend/cmd/cs-playbook serve
+	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook serve
 
 ## dev-worker: run the worker against the local database
 dev-worker:
-	CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_LOG_FORMAT=text go run ./backend/cmd/cs-playbook worker
+	$(DEV_ENV) go run ./backend/cmd/cs-playbook worker
+
+## dev-bootstrap: print the link that makes the first admin of the local database (ARGS=--force for another)
+dev-bootstrap:
+	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook bootstrap $(ARGS)
 
 ## clean: remove build output
 clean:

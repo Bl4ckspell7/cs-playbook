@@ -1,29 +1,64 @@
 import AxeBuilder from "@axe-core/playwright";
-import { type ConsoleMessage, expect, type Page, test as base } from "@playwright/test";
+import {
+  type APIRequestContext,
+  type ConsoleMessage,
+  expect,
+  type Page,
+  test as base,
+} from "@playwright/test";
+
+import { adminState } from "./accounts.js";
 
 export { expect };
 
 // The projects in playwright.config.ts are named after the frame they expect.
 export type FrameVariant = "phone" | "desktop" | "overlay";
 
-// Signed out, the app asks the server who it is on every visit and gets a 401, which Chromium logs
-// as a failed resource. Expected; a 401 from anywhere else is not.
-function expectedNoise(msg: ConsoleMessage): boolean {
+// A request a test means to fail: Chromium logs every failed one as a console error.
+export interface ExpectedFailure {
+  path: string; // the path, or a prefix of it ending in "/"
+  status: number;
+}
+
+// Signed out, the app asks the server who it is on every visit and gets a 401. Expected, as are
+// the failures a test lists; any other failed request is not.
+function expectedNoise(msg: ConsoleMessage, failures: readonly ExpectedFailure[]): boolean {
+  const path = URL.parse(msg.location().url)?.pathname ?? "";
   return (
     msg.type() === "error" &&
-    URL.parse(msg.location().url)?.pathname === "/api/v1/me" &&
-    msg.text().includes("401")
+    [{ path: "/api/v1/me", status: 401 }, ...failures].some(
+      (f) =>
+        (path === f.path || (f.path.endsWith("/") && path.startsWith(f.path))) &&
+        msg.text().includes(`status of ${f.status}`),
+    )
   );
 }
 
-export const test = base.extend<{ consoleGuard: undefined }>({
+export const test = base.extend<{
+  consoleGuard: undefined;
+  expectedFailures: ExpectedFailure[];
+  adminApi: APIRequestContext;
+}>({
+  // A test adds the requests it makes fail on purpose: expectedFailures.push({ path, status }).
+  expectedFailures: async ({}, use) => {
+    await use([]);
+  },
+  // The API as the instance's admin, for setting up what a test needs (invites).
+  adminApi: async ({ playwright, baseURL }, use) => {
+    const api = await playwright.request.newContext({ baseURL, storageState: adminState });
+    await use(api);
+    await api.dispose();
+  },
   // Every test fails on a console error or warning, or an uncaught exception, in any of its pages.
   // Chromium reports CSP violations as console errors, so this is the CSP check too.
   consoleGuard: [
-    async ({ context }, use) => {
+    async ({ context, expectedFailures }, use) => {
       const problems: string[] = [];
       context.on("console", (msg) => {
-        if ((msg.type() === "error" || msg.type() === "warning") && !expectedNoise(msg)) {
+        if (
+          (msg.type() === "error" || msg.type() === "warning") &&
+          !expectedNoise(msg, expectedFailures)
+        ) {
           problems.push(`${msg.type()}: ${msg.text()} (${msg.location().url})`);
         }
       });

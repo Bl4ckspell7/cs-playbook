@@ -26,14 +26,32 @@ func Chain(h http.Handler, mw ...Middleware) http.Handler {
 }
 
 // SecurityHeaders sets the headers every response needs, whichever handler answers. The web app's
-// page adds its content security policy; HSTS waits until the public URL is configured.
-func SecurityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		next.ServeHTTP(w, r)
-	})
+// page adds its content security policy. hsts is for an app served over HTTPS: browsers then never
+// try plain HTTP for a year. It leaves out includeSubDomains, as other sites may share the domain.
+func SecurityHeaders(hsts bool) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			if hsts {
+				h.Set("Strict-Transport-Security", "max-age=31536000")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// CrossOrigin rejects a POST, PUT, PATCH or DELETE that a browser sends from another site, so no other
+// site can act with a visitor's session cookie. Go's CrossOriginProtection reads Sec-Fetch-Site and
+// falls back to comparing Origin with Host; requests without either, from tools rather than
+// browsers, carry no visitor's cookie and pass.
+func CrossOrigin(next http.Handler) http.Handler {
+	p := http.NewCrossOriginProtection()
+	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WriteProblem(w, r, http.StatusForbidden, "Requests from other sites are not allowed.")
+	}))
+	return p.Handler(next)
 }
 
 // RequestIDHeader carries the request id in the response.
