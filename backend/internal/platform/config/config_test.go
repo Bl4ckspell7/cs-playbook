@@ -67,6 +67,28 @@ func TestLoad(t *testing.T) {
 			wantErr: "unknown variable CSP_HTTP_ADDR_FILE",
 		},
 		{
+			name:    "public URL, host lowercased and the root slash dropped",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=https://CS.Example.org:8443/"},
+			wantURL: "postgres://x",
+			want: Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON,
+				PublicURL: Origin{Scheme: "https", Host: "cs.example.org:8443"}},
+		},
+		{
+			name:    "public URL with a path",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=https://example.org/cs"},
+			wantErr: "CSP_PUBLIC_URL: must have no path, query or fragment",
+		},
+		{
+			name:    "public URL without a scheme",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=cs.example.org"},
+			wantErr: "CSP_PUBLIC_URL: must start with https:// or http://",
+		},
+		{
+			name:    "public URL with credentials",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=https://a:b@cs.example.org"},
+			wantErr: "CSP_PUBLIC_URL: must be a scheme and a host",
+		},
+		{
 			name:    "bad log level and format",
 			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_LOG_LEVEL=loud", "CSP_LOG_FORMAT=xml"},
 			wantErr: `CSP_LOG_FORMAT must be "json" or "text", not "xml"` + "\n" + "CSP_LOG_LEVEL: ",
@@ -92,6 +114,24 @@ func TestLoad(t *testing.T) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	var unset Config
+	if err := unset.RequirePublicURL(); err == nil || !strings.Contains(err.Error(), "CSP_PUBLIC_URL is required") {
+		t.Errorf("RequirePublicURL without one: %v", err)
+	}
+	cfg, err := Load([]string{"CSP_DATABASE_URL=postgres://x", "CSP_PUBLIC_URL=http://localhost:5173"})
+	if err != nil || cfg.RequirePublicURL() != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	o := cfg.PublicURL
+	if o.Secure() || o.String() != "http://localhost:5173" || o.Link("/join/x") != "http://localhost:5173/join/x" {
+		t.Errorf("origin %#v: Secure %v, String %q", o, o.Secure(), o.String())
+	}
+	if !(Origin{Scheme: "https", Host: "a"}).Secure() {
+		t.Error("an https origin is not secure")
 	}
 }
 
