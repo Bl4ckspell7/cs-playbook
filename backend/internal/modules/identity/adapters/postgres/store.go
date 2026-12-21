@@ -279,3 +279,125 @@ func (s *Store) LockBootstrap(ctx context.Context) error {
 func (s *Store) RevokeBootstrapInvites(ctx context.Context, now time.Time) error {
 	return s.q.RevokeBootstrapInvites(ctx, now)
 }
+
+// AccountByUsername implements app.Store.
+func (s *Store) AccountByUsername(ctx context.Context, username string) (app.Account, error) {
+	r, err := s.q.AccountByUsername(ctx, username)
+	if err != nil {
+		return app.Account{}, notFound(err)
+	}
+	return app.Account{ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Admin: r.Admin, CreatedAt: r.CreatedAt}, nil
+}
+
+// PasswordHash implements app.Store.
+func (s *Store) PasswordHash(ctx context.Context, account uuid.UUID) (string, error) {
+	hash, err := s.q.PasswordHash(ctx, account)
+	return hash, notFound(err)
+}
+
+// SetPassword implements app.Store.
+func (s *Store) SetPassword(ctx context.Context, account uuid.UUID, hash string, now time.Time) error {
+	return s.q.SetPassword(ctx, identitydb.SetPasswordParams{AccountID: account, Hash: hash, Now: now})
+}
+
+// PasswordUsed implements app.Store.
+func (s *Store) PasswordUsed(ctx context.Context, account uuid.UUID, now time.Time, verified, rehash string) (bool, error) {
+	p := identitydb.PasswordUsedParams{AccountID: account, Now: now, Verified: verified}
+	if rehash != "" {
+		p.Rehash = &rehash
+	}
+	n, err := s.q.PasswordUsed(ctx, p)
+	return n > 0, err
+}
+
+// ReplaceRecoveryCodes implements app.Store.
+func (s *Store) ReplaceRecoveryCodes(ctx context.Context, account uuid.UUID, hashes [][]byte, now time.Time) error {
+	return s.InTx(ctx, func(st app.Store) error {
+		q := st.(*Store).q
+		if err := q.DeleteRecoveryCodes(ctx, account); err != nil {
+			return err
+		}
+		return q.InsertRecoveryCodes(ctx, identitydb.InsertRecoveryCodesParams{AccountID: account, CodeHashes: hashes, Now: now})
+	})
+}
+
+// UseRecoveryCode implements app.Store.
+func (s *Store) UseRecoveryCode(ctx context.Context, account uuid.UUID, hash []byte, now time.Time) (bool, error) {
+	n, err := s.q.UseRecoveryCode(ctx, identitydb.UseRecoveryCodeParams{Now: &now, AccountID: account, CodeHash: hash})
+	return n > 0, err
+}
+
+// RecoveryCodesLeft implements app.Store.
+func (s *Store) RecoveryCodesLeft(ctx context.Context, account uuid.UUID) (int, error) {
+	n, err := s.q.RecoveryCodesLeft(ctx, account)
+	return int(n), err
+}
+
+// DeleteSessionsOf implements app.Store.
+func (s *Store) DeleteSessionsOf(ctx context.Context, account uuid.UUID) error {
+	return s.q.DeleteSessionsOf(ctx, account)
+}
+
+// CreatePasswordReset implements app.Store.
+func (s *Store) CreatePasswordReset(ctx context.Context, tokenHash []byte, r app.NewPasswordReset, now, cutoff time.Time) error {
+	return s.InTx(ctx, func(st app.Store) error {
+		q := st.(*Store).q
+		if err := q.DeleteOldPasswordResets(ctx, identitydb.DeleteOldPasswordResetsParams{AccountID: r.AccountID, Cutoff: cutoff}); err != nil {
+			return err
+		}
+		return q.InsertPasswordReset(ctx, identitydb.InsertPasswordResetParams{
+			TokenHash: tokenHash, AccountID: r.AccountID, CreatedBy: r.CreatedBy, Now: now, ExpiresAt: r.ExpiresAt,
+		})
+	})
+}
+
+// PasswordResetByToken implements app.Store.
+func (s *Store) PasswordResetByToken(ctx context.Context, tokenHash []byte, lock bool) (app.PasswordReset, error) {
+	var r identitydb.PasswordResetByTokenRow
+	var err error
+	if lock {
+		var lr identitydb.LockPasswordResetByTokenRow
+		lr, err = s.q.LockPasswordResetByToken(ctx, tokenHash)
+		r = identitydb.PasswordResetByTokenRow(lr)
+	} else {
+		r, err = s.q.PasswordResetByToken(ctx, tokenHash)
+	}
+	if err != nil {
+		return app.PasswordReset{}, notFound(err)
+	}
+	return app.PasswordReset{ID: r.ID, AccountID: r.AccountID, Username: r.Username, ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt}, nil
+}
+
+// UsePasswordReset implements app.Store.
+func (s *Store) UsePasswordReset(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return s.q.UsePasswordReset(ctx, identitydb.UsePasswordResetParams{ID: id, Now: &now})
+}
+
+// SweepThrottles implements app.Store.
+func (s *Store) SweepThrottles(ctx context.Context, now, resetBefore time.Time) error {
+	return s.q.SweepThrottles(ctx, identitydb.SweepThrottlesParams{ResetBefore: resetBefore, Now: now})
+}
+
+// CountAttempt implements app.Store.
+func (s *Store) CountAttempt(ctx context.Context, key string, now, resetBefore time.Time) (int, *time.Time, error) {
+	r, err := s.q.CountAttempt(ctx, identitydb.CountAttemptParams{Key: key, Now: now, ResetBefore: resetBefore})
+	return int(r.Attempts), r.BlockedUntil, err
+}
+
+// Block implements app.Store.
+func (s *Store) Block(ctx context.Context, key string, until time.Time) error {
+	return s.q.BlockKey(ctx, identitydb.BlockKeyParams{Key: key, Until: until})
+}
+
+// ForgiveAttempt implements app.Store.
+func (s *Store) ForgiveAttempt(ctx context.Context, key string, now time.Time) error {
+	if err := s.q.DeleteForgivenThrottle(ctx, identitydb.DeleteForgivenThrottleParams{Key: key, Now: now}); err != nil {
+		return err
+	}
+	return s.q.ForgiveAttempt(ctx, key)
+}
+
+// ClearThrottle implements app.Store.
+func (s *Store) ClearThrottle(ctx context.Context, key string) error {
+	return s.q.ClearThrottle(ctx, key)
+}

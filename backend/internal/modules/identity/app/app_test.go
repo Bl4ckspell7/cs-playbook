@@ -51,15 +51,16 @@ func (f fake) Verify(_ context.Context, in app.VerifyInput) (app.External, error
 }
 
 type harness struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	svc  *app.Service
-	now  time.Time
+	t      *testing.T
+	pool   *pgxpool.Pool
+	svc    *app.Service
+	hasher *fakeHasher
+	now    time.Time
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, pool: pgtest.New(t), now: time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)}
+	h := &harness{t: t, pool: pgtest.New(t), hasher: &fakeHasher{}, now: time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)}
 	registry, err := events.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func newHarness(t *testing.T) *harness {
 	store := postgres.New(h.pool, events.NewPublisher(registry, nil))
 	h.svc, err = app.New(app.Options{
 		Store: store, Providers: []app.LoginProvider{fake{"test"}, fake{"other"}},
+		Hasher: h.hasher, Common: commonList{"qwerty123456": true},
 		PublicURL: publicURL, Now: func() time.Time { return h.now },
 	})
 	if err != nil {

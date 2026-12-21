@@ -81,6 +81,25 @@ type NewInvite struct {
 	ExpiresAt   time.Time
 }
 
+// PasswordReset is a link to set a new password.
+type PasswordReset struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	Username  string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
+// Usable reports whether the link still works at now.
+func (r PasswordReset) Usable(now time.Time) bool { return r.UsedAt == nil && now.Before(r.ExpiresAt) }
+
+// NewPasswordReset is a link to create.
+type NewPasswordReset struct {
+	AccountID uuid.UUID
+	CreatedBy *uuid.UUID // nil for the reset-password command
+	ExpiresAt time.Time
+}
+
 // UsedInvite is what signing up needs from the invite it used.
 type UsedInvite struct {
 	GrantsAdmin bool
