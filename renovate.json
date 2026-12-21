@@ -45,6 +45,14 @@
       "matchStrings": [
         "//\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*const \\w+ = \"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)\""
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Container images pinned in the Makefile, marked with a renovate comment on the line above.",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\w+\\s*:?=\\s*[^:\\s]+:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ]
     }
   ],
   "packageRules": [
@@ -106,6 +114,11 @@
       "matchManagers": ["bun"],
       "matchPackageNames": ["bun", "@types/bun"],
       "groupName": "bun"
+    },
+    {
+      "description": "The Playwright image ships the browsers of exactly one @playwright/test version, so both move together. MCR tags carry no release dates, so the image passes minimumReleaseAge at once while the npm package waits its 5 days: until then the PR's E2E job fails on the version mismatch, and a later run brings the package level.",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright"
     },
     {
       "description": "openapi-typescript prints through TypeScript's classic JS API, which TypeScript 7 no longer has: its tools package stays on TypeScript 6 until it supports 7.",
