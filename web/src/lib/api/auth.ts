@@ -3,8 +3,12 @@ import { ApiError } from "./client.js";
 // Any origin that can't be a real one works: only its comparison matters.
 const here = "https://cs-playbook.invalid";
 
+// The longest way back the server keeps.
+const maxReturnTo = 2048;
+
 // Where to go after signing in: a path on this site and nothing else. A value that would leave it
-// (another host, //host, a backslash or a tab that browsers fold into one) becomes the start page.
+// (another host, //host, a backslash or a tab that browsers fold into one) or is too long becomes
+// the start page.
 export function safeReturnTo(raw: string | null | undefined): string {
   if (!raw?.startsWith("/")) {
     return "/";
@@ -15,10 +19,11 @@ export function safeReturnTo(raw: string | null | undefined): string {
   } catch {
     return "/";
   }
-  if (url.origin !== here || url.pathname.startsWith("/sign-in")) {
+  const path = url.pathname + url.search + url.hash;
+  if (url.origin !== here || url.pathname.startsWith("/sign-in") || path.length > maxReturnTo) {
     return "/";
   }
-  return url.pathname + url.search + url.hash;
+  return path;
 }
 
 // The sign-in page, told to come back to `current` afterwards.

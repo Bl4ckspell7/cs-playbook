@@ -26,6 +26,7 @@ describe("safeReturnTo", () => {
     ["javascript:alert(1)"],
     ["/sign-in"],
     ["/sign-in?returnTo=%2Flibrary"],
+    [`/library?q=${"x".repeat(2048)}`],
   ])("falls back to the start page for %p", (raw) => {
     expect(safeReturnTo(raw)).toBe("/");
   });
