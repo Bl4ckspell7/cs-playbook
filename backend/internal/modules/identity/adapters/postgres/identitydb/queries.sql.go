@@ -72,6 +72,34 @@ func (q *Queries) AccountByLogin(ctx context.Context, arg AccountByLoginParams) 
 	return i, err
 }
 
+const accountByUsername = `-- name: AccountByUsername :one
+SELECT a.id, a.username, a.display_name, a.created_at,
+    EXISTS (SELECT 1 FROM identity.admin ad WHERE ad.account_id = a.id) AS admin
+FROM identity.account a
+WHERE lower(a.username) = lower($1)
+`
+
+type AccountByUsernameRow struct {
+	ID          uuid.UUID
+	Username    string
+	DisplayName string
+	CreatedAt   time.Time
+	Admin       bool
+}
+
+func (q *Queries) AccountByUsername(ctx context.Context, username string) (AccountByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, accountByUsername, username)
+	var i AccountByUsernameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.Admin,
+	)
+	return i, err
+}
+
 const adminExists = `-- name: AdminExists :one
 SELECT EXISTS (SELECT 1 FROM identity.admin)
 `
@@ -81,6 +109,68 @@ func (q *Queries) AdminExists(ctx context.Context) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const blockKey = `-- name: BlockKey :exec
+UPDATE identity.sign_in_throttle
+SET blocked_until = greatest(coalesce(blocked_until, $1::timestamptz), $1::timestamptz)
+WHERE key = $2
+`
+
+type BlockKeyParams struct {
+	Until time.Time
+	Key   string
+}
+
+func (q *Queries) BlockKey(ctx context.Context, arg BlockKeyParams) error {
+	_, err := q.db.Exec(ctx, blockKey, arg.Until, arg.Key)
+	return err
+}
+
+const clearThrottle = `-- name: ClearThrottle :exec
+DELETE FROM identity.sign_in_throttle WHERE key = $1
+`
+
+func (q *Queries) ClearThrottle(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, clearThrottle, key)
+	return err
+}
+
+const countAttempt = `-- name: CountAttempt :one
+INSERT INTO identity.sign_in_throttle AS t (key, attempts, last_attempt_at)
+VALUES ($1, 1, $2::timestamptz)
+ON CONFLICT (key) DO UPDATE SET
+    attempts = CASE
+        WHEN t.blocked_until > $2::timestamptz THEN t.attempts
+        WHEN t.last_attempt_at <= $3::timestamptz THEN 1
+        ELSE t.attempts + 1
+    END,
+    last_attempt_at = CASE
+        WHEN t.blocked_until > $2::timestamptz THEN t.last_attempt_at
+        ELSE excluded.last_attempt_at
+    END
+RETURNING attempts, blocked_until
+`
+
+type CountAttemptParams struct {
+	Key         string
+	Now         time.Time
+	ResetBefore time.Time
+}
+
+type CountAttemptRow struct {
+	Attempts     int32
+	BlockedUntil *time.Time
+}
+
+// Counts an attempt against key, unless the key is blocked at now; the count starts again once the
+// last attempt is older than reset_before. The row stays locked until the transaction ends, so
+// parallel attempts take turns. Returns the count and the block in force.
+func (q *Queries) CountAttempt(ctx context.Context, arg CountAttemptParams) (CountAttemptRow, error) {
+	row := q.db.QueryRow(ctx, countAttempt, arg.Key, arg.Now, arg.ResetBefore)
+	var i CountAttemptRow
+	err := row.Scan(&i.Attempts, &i.BlockedUntil)
+	return i, err
 }
 
 const deleteExpiredFlows = `-- name: DeleteExpiredFlows :exec
@@ -110,12 +200,62 @@ func (q *Queries) DeleteFlow(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteForgivenThrottle = `-- name: DeleteForgivenThrottle :exec
+DELETE FROM identity.sign_in_throttle
+WHERE key = $1 AND attempts <= 1 AND (blocked_until IS NULL OR blocked_until <= $2::timestamptz)
+`
+
+type DeleteForgivenThrottleParams struct {
+	Key string
+	Now time.Time
+}
+
+func (q *Queries) DeleteForgivenThrottle(ctx context.Context, arg DeleteForgivenThrottleParams) error {
+	_, err := q.db.Exec(ctx, deleteForgivenThrottle, arg.Key, arg.Now)
+	return err
+}
+
+const deleteOldPasswordResets = `-- name: DeleteOldPasswordResets :exec
+DELETE FROM identity.password_reset
+WHERE (account_id = $1 AND used_at IS NULL) OR expires_at <= $2::timestamptz
+`
+
+type DeleteOldPasswordResetsParams struct {
+	AccountID uuid.UUID
+	Cutoff    time.Time
+}
+
+// A new link ends the account's earlier open ones. Spent and expired links stay until cutoff, for the
+// record.
+func (q *Queries) DeleteOldPasswordResets(ctx context.Context, arg DeleteOldPasswordResetsParams) error {
+	_, err := q.db.Exec(ctx, deleteOldPasswordResets, arg.AccountID, arg.Cutoff)
+	return err
+}
+
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM identity.recovery_code WHERE account_id = $1
+`
+
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context, accountID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRecoveryCodes, accountID)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM identity.session WHERE token_hash = $1
 `
 
 func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSession, tokenHash)
+	return err
+}
+
+const deleteSessionsOf = `-- name: DeleteSessionsOf :exec
+DELETE FROM identity.session WHERE account_id = $1
+`
+
+func (q *Queries) DeleteSessionsOf(ctx context.Context, accountID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionsOf, accountID)
 	return err
 }
 
@@ -169,6 +309,16 @@ func (q *Queries) FlowByState(ctx context.Context, arg FlowByStateParams) (FlowB
 		&i.ExpiresAt,
 	)
 	return i, err
+}
+
+const forgiveAttempt = `-- name: ForgiveAttempt :exec
+UPDATE identity.sign_in_throttle SET attempts = attempts - 1 WHERE key = $1 AND attempts > 1
+`
+
+// A successful attempt takes its count back.
+func (q *Queries) ForgiveAttempt(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, forgiveAttempt, key)
+	return err
 }
 
 const insertAccount = `-- name: InsertAccount :one
@@ -287,6 +437,46 @@ type InsertLoginParams struct {
 
 func (q *Queries) InsertLogin(ctx context.Context, arg InsertLoginParams) error {
 	_, err := q.db.Exec(ctx, insertLogin, arg.Provider, arg.Subject, arg.AccountID)
+	return err
+}
+
+const insertPasswordReset = `-- name: InsertPasswordReset :exec
+INSERT INTO identity.password_reset (token_hash, account_id, created_by, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertPasswordResetParams struct {
+	TokenHash []byte
+	AccountID uuid.UUID
+	CreatedBy *uuid.UUID
+	Now       time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) InsertPasswordReset(ctx context.Context, arg InsertPasswordResetParams) error {
+	_, err := q.db.Exec(ctx, insertPasswordReset,
+		arg.TokenHash,
+		arg.AccountID,
+		arg.CreatedBy,
+		arg.Now,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const insertRecoveryCodes = `-- name: InsertRecoveryCodes :exec
+INSERT INTO identity.recovery_code (account_id, code_hash, created_at)
+SELECT $1, unnest($2::bytea[]), $3::timestamptz
+`
+
+type InsertRecoveryCodesParams struct {
+	AccountID  uuid.UUID
+	CodeHashes [][]byte
+	Now        time.Time
+}
+
+func (q *Queries) InsertRecoveryCodes(ctx context.Context, arg InsertRecoveryCodesParams) error {
+	_, err := q.db.Exec(ctx, insertRecoveryCodes, arg.AccountID, arg.CodeHashes, arg.Now)
 	return err
 }
 
@@ -484,6 +674,112 @@ func (q *Queries) LockFlowByState(ctx context.Context, arg LockFlowByStateParams
 	return i, err
 }
 
+const lockPasswordResetByToken = `-- name: LockPasswordResetByToken :one
+SELECT r.id, r.account_id, a.username, r.expires_at, r.used_at
+FROM identity.password_reset r
+JOIN identity.account a ON a.id = r.account_id
+WHERE r.token_hash = $1
+FOR UPDATE OF r
+`
+
+type LockPasswordResetByTokenRow struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	Username  string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
+func (q *Queries) LockPasswordResetByToken(ctx context.Context, tokenHash []byte) (LockPasswordResetByTokenRow, error) {
+	row := q.db.QueryRow(ctx, lockPasswordResetByToken, tokenHash)
+	var i LockPasswordResetByTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Username,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
+const passwordHash = `-- name: PasswordHash :one
+SELECT hash FROM identity.password WHERE account_id = $1
+`
+
+func (q *Queries) PasswordHash(ctx context.Context, accountID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, passwordHash, accountID)
+	var hash string
+	err := row.Scan(&hash)
+	return hash, err
+}
+
+const passwordResetByToken = `-- name: PasswordResetByToken :one
+SELECT r.id, r.account_id, a.username, r.expires_at, r.used_at
+FROM identity.password_reset r
+JOIN identity.account a ON a.id = r.account_id
+WHERE r.token_hash = $1
+`
+
+type PasswordResetByTokenRow struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	Username  string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
+func (q *Queries) PasswordResetByToken(ctx context.Context, tokenHash []byte) (PasswordResetByTokenRow, error) {
+	row := q.db.QueryRow(ctx, passwordResetByToken, tokenHash)
+	var i PasswordResetByTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Username,
+		&i.ExpiresAt,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
+const passwordUsed = `-- name: PasswordUsed :execrows
+UPDATE identity.password SET last_used_at = $1::timestamptz, hash = coalesce($2, hash)
+WHERE account_id = $3 AND hash = $4
+`
+
+type PasswordUsedParams struct {
+	Now       time.Time
+	Rehash    *string
+	AccountID uuid.UUID
+	Verified  string
+}
+
+// Records a sign-in, and a fresh hash when the stored one's parameters are outdated. Only while the
+// stored hash is still the one the password was checked against: a reset or recovery in between wins.
+func (q *Queries) PasswordUsed(ctx context.Context, arg PasswordUsedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, passwordUsed,
+		arg.Now,
+		arg.Rehash,
+		arg.AccountID,
+		arg.Verified,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const recoveryCodesLeft = `-- name: RecoveryCodesLeft :one
+SELECT count(*) FROM identity.recovery_code WHERE account_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) RecoveryCodesLeft(ctx context.Context, accountID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, recoveryCodesLeft, accountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const revokeBootstrapInvites = `-- name: RevokeBootstrapInvites :exec
 UPDATE identity.invite SET revoked_at = $1::timestamptz
 WHERE grants_admin AND created_by IS NULL AND revoked_at IS NULL AND uses < max_uses
@@ -567,6 +863,46 @@ func (q *Queries) SetFlowIdentity(ctx context.Context, arg SetFlowIdentityParams
 	return err
 }
 
+const setPassword = `-- name: SetPassword :exec
+INSERT INTO identity.password (account_id, hash, changed_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (account_id) DO UPDATE SET hash = excluded.hash, changed_at = excluded.changed_at
+`
+
+type SetPasswordParams struct {
+	AccountID uuid.UUID
+	Hash      string
+	Now       time.Time
+}
+
+func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) error {
+	_, err := q.db.Exec(ctx, setPassword, arg.AccountID, arg.Hash, arg.Now)
+	return err
+}
+
+const sweepThrottles = `-- name: SweepThrottles :exec
+DELETE FROM identity.sign_in_throttle
+WHERE key IN (
+    SELECT s.key FROM identity.sign_in_throttle s
+    WHERE s.last_attempt_at <= $1::timestamptz
+        AND (s.blocked_until IS NULL OR s.blocked_until <= $2::timestamptz)
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type SweepThrottlesParams struct {
+	ResetBefore time.Time
+	Now         time.Time
+}
+
+// Drops keys nobody tried since reset_before. SKIP LOCKED: it never waits on an attempt in progress,
+// so it can't deadlock with one.
+func (q *Queries) SweepThrottles(ctx context.Context, arg SweepThrottlesParams) error {
+	_, err := q.db.Exec(ctx, sweepThrottles, arg.ResetBefore, arg.Now)
+	return err
+}
+
 const touchLogin = `-- name: TouchLogin :exec
 UPDATE identity.login SET last_used_at = $1
 WHERE provider = $2 AND subject = $3
@@ -606,4 +942,37 @@ func (q *Queries) UseInvite(ctx context.Context, arg UseInviteParams) (UseInvite
 	var i UseInviteRow
 	err := row.Scan(&i.GrantsAdmin, &i.CreatedBy)
 	return i, err
+}
+
+const usePasswordReset = `-- name: UsePasswordReset :exec
+UPDATE identity.password_reset SET used_at = $1 WHERE id = $2
+`
+
+type UsePasswordResetParams struct {
+	Now *time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) UsePasswordReset(ctx context.Context, arg UsePasswordResetParams) error {
+	_, err := q.db.Exec(ctx, usePasswordReset, arg.Now, arg.ID)
+	return err
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+UPDATE identity.recovery_code SET used_at = $1
+WHERE account_id = $2 AND code_hash = $3 AND used_at IS NULL
+`
+
+type UseRecoveryCodeParams struct {
+	Now       *time.Time
+	AccountID uuid.UUID
+	CodeHash  []byte
+}
+
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useRecoveryCode, arg.Now, arg.AccountID, arg.CodeHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
