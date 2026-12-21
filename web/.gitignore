@@ -4,3 +4,6 @@ node_modules
 /src/lib/paraglide
 /project.inlang/cache
 vite.config.ts.timestamp-*
+/test-results
+/playwright-report
+/blob-report

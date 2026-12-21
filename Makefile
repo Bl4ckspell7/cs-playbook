@@ -25,8 +25,28 @@ PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/t
 DEV_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/cs_playbook?sslmode=disable
 DEV_COMPOSE      := $(ENGINE) compose -f deploy/compose.dev.yml
 
+# The browser tests get a database of their own on the dev Postgres, new for each run.
+E2E_DB           := cs_playbook_e2e
+E2E_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/$(E2E_DB)?sslmode=disable
+
+# Its browsers belong to one Playwright version; web/package.json pins @playwright/test to the same.
+# renovate: datasource=docker depName=mcr.microsoft.com/playwright
+PLAYWRIGHT_IMAGE := mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+
+# Optional CPU list for the browsers (E2E_CPUS=0-5). Applied inside the container: the container
+# runtime drops an affinity set around make.
+E2E_CPUS ?=
+
+# The reports the test container writes into web/ belong to whoever runs make. Rootless Docker
+# already maps the container's root to you; rootful Docker needs your ids.
+ifeq ($(ENGINE),podman)
+E2E_USER = --userns=keep-id
+else
+E2E_USER = $(if $(findstring rootless,$(shell $(ENGINE) info -f '{{.SecurityOptions}}' 2>/dev/null)),,--user $$(id -u):$$(id -g) -e HOME=/tmp)
+endif
+
 .PHONY: help build build-go gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet tidy \
-	check-gen check-gen-go check-gen-web web-install web-build web-check web-dev \
+	check-gen check-gen-go check-gen-web web-install web-build web-check web-dev e2e e2e-db \
 	dev dev-db dev-db-down dev-migrate dev-serve dev-worker clean
 
 ## help: list targets
@@ -109,6 +129,20 @@ web-build:
 ## web-check: type check (TypeScript and Svelte), lint, formatting and unit tests of the web app
 web-check:
 	cd web && bun check && bun run lint && bun fmt --no-script --check && bun test
+
+## e2e: build, then run the browser tests in the Playwright image (E2E_ARGS="--project=phone -g theme")
+# label=disable: on SELinux hosts the container may not read the mounted repo otherwise.
+e2e: build e2e-db
+	$(ENGINE) run --rm --init --ipc=host --network host --security-opt label=disable $(E2E_USER) \
+		-v "$(CURDIR):$(CURDIR)" -w "$(CURDIR)/web" \
+		-e CI -e CSP_DATABASE_URL='$(E2E_DATABASE_URL)' \
+		$(PLAYWRIGHT_IMAGE) $(if $(E2E_CPUS),taskset -c $(E2E_CPUS)) \
+		node node_modules/@playwright/test/cli.js test $(E2E_ARGS)
+
+e2e-db: build dev-db
+	$(DEV_COMPOSE) exec -T postgres dropdb -U cs_playbook --if-exists --force $(E2E_DB)
+	$(DEV_COMPOSE) exec -T postgres createdb -U cs_playbook $(E2E_DB)
+	CSP_DATABASE_URL='$(E2E_DATABASE_URL)' CSP_LOG_FORMAT=text $(BINARY) migrate up
 
 ## web-dev: run the web app on :5173 with Vite; it sends /api to dev-serve on :8080
 web-dev:
