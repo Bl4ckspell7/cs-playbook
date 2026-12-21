@@ -7,3 +7,5 @@ vite.config.ts.timestamp-*
 /test-results
 /playwright-report
 /blob-report
+# The admin's session, which e2e/admin.setup.ts saves for the tests.
+/e2e/.auth
