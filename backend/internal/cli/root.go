@@ -29,7 +29,7 @@ func Execute(version, commit, date string) int {
 		SilenceErrors: true,
 	}
 	build := buildinfo.Resolve(version, commit, date)
-	root.AddCommand(newServeCmd(build), newWorkerCmd(), newMigrateCmd(), newVersionCmd(build))
+	root.AddCommand(newServeCmd(build), newWorkerCmd(), newMigrateCmd(), newBootstrapCmd(), newVersionCmd(build))
 
 	// SIGTERM is how Quadlet, systemd and Docker stop the process; both signals start a graceful stop.
 	// Once one arrived, the handler goes, so a second Ctrl-C kills a stop that takes too long.

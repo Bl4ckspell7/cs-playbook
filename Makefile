@@ -50,7 +50,7 @@ endif
 
 .PHONY: help build build-go gen gen-go gen-web test test-unit test-clean pull-test-image lint fmt vet tidy \
 	check-gen check-gen-go check-gen-web web-install web-build web-check web-dev e2e e2e-db \
-	dev dev-db dev-db-down dev-migrate dev-serve dev-worker clean
+	dev dev-db dev-db-down dev-migrate dev-serve dev-worker dev-bootstrap clean
 
 ## help: list targets
 help:
@@ -167,13 +167,17 @@ dev-db-down:
 dev-migrate:
 	$(DEV_ENV) go run ./backend/cmd/cs-playbook migrate up
 
-## dev-serve: run the web server against the local database
+## dev-serve: run the web server against the local database, with the dev sign-in
 dev-serve:
-	$(DEV_ENV) go run ./backend/cmd/cs-playbook serve
+	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook serve
 
 ## dev-worker: run the worker against the local database
 dev-worker:
 	$(DEV_ENV) go run ./backend/cmd/cs-playbook worker
+
+## dev-bootstrap: print the link that makes the first admin of the local database (ARGS=--force for another)
+dev-bootstrap:
+	$(DEV_ENV) go run -tags devlogin ./backend/cmd/cs-playbook bootstrap $(ARGS)
 
 ## clean: remove build output
 clean:
