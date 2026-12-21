@@ -38,5 +38,22 @@
   "not_found_body": "There is nothing at this address.",
   "error_title": "Something went wrong",
   "error_body": "Reload the page to try again.",
-  "go_home": "Go to the start page"
+  "go_home": "Go to the start page",
+  "copied": "Copied",
+  "copy_failed": "Couldn't copy",
+  "remove_item": "Remove {label}",
+  "status_active": "Active",
+  "status_practice": "Practice",
+  "status_draft": "Draft",
+  "status_review": "Review",
+  "status_archived": "Archived",
+  "close": "Close",
+  "cancel": "Cancel",
+  "sheet_expand": "Expand",
+  "sheet_expand_full": "Expand fully",
+  "sheet_collapse": "Collapse",
+  "flag_outdated": "Outdated",
+  "flag_featured": "Featured",
+  "flag_copy_of": "Copy of {name}",
+  "breadcrumb": "Breadcrumb"
 }

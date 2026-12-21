@@ -5,6 +5,8 @@
   import lockupOnLight from "#lib/brand/cs-playbook-lockup-on-light.svg";
   import Icon from "#lib/icons/Icon.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import MenuContent from "#lib/ui/MenuContent.svelte";
+  import MenuItem from "#lib/ui/MenuItem.svelte";
   import AccountArea from "./AccountArea.svelte";
   import { sectionLabel } from "./labels.js";
   import { desktopSections, sectionOf } from "./nav.js";
@@ -86,28 +88,13 @@
         >
           {m.nav_more()}<Icon name="ui/chev" size={16} />
         </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={4}
-            class="border-line-strong bg-raised shadow-pop z-50 min-w-48 border p-1"
-          >
-            {#each overflow as s (s.id)}
-              <DropdownMenu.Item>
-                {#snippet child({ props })}
-                  <a
-                    {...props}
-                    href={s.href}
-                    aria-current={current?.id === s.id ? "page" : undefined}
-                    class="tracking-label text-ink data-highlighted:bg-surface flex h-9 items-center px-3 font-mono text-xs uppercase outline-none"
-                  >
-                    {sectionLabel(s.id)}
-                  </a>
-                {/snippet}
-              </DropdownMenu.Item>
-            {/each}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
+        <MenuContent align="end">
+          {#each overflow as s (s.id)}
+            <MenuItem href={s.href} current={current?.id === s.id} mono>
+              {sectionLabel(s.id)}
+            </MenuItem>
+          {/each}
+        </MenuContent>
       </DropdownMenu.Root>
     {/if}
   </nav>

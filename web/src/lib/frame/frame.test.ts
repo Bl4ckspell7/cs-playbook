@@ -2,6 +2,14 @@ import { expect, test } from "bun:test";
 
 import { desktopSections, phoneSections, sectionOf } from "./nav.js";
 import { visibleCount } from "./overflow.js";
+import { frameVariant } from "./variant.js";
+
+test("overlay mode wins, then the width picks phone or desktop", () => {
+  expect(frameVariant(true, 1920)).toBe("overlay");
+  expect(frameVariant(true, 390)).toBe("overlay");
+  expect(frameVariant(false, 1023)).toBe("phone");
+  expect(frameVariant(false, 1024)).toBe("desktop");
+});
 
 test("all items fit without a More button", () => {
   expect(visibleCount([80, 90, 70], 240, 60)).toBe(3);

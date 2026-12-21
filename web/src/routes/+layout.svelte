@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
   import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { Tooltip } from "bits-ui";
   import type { Snippet } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -8,6 +9,7 @@
   import Frame from "#lib/frame/Frame.svelte";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { applyTheme, theme } from "#lib/settings/theme.svelte.js";
+  import Toaster from "#lib/ui/Toaster.svelte";
 
   let { children }: { children: Snippet } = $props();
 
@@ -32,7 +34,11 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <Frame>
-    {@render children()}
-  </Frame>
+  <!-- One provider, so moving from one icon button to the next shows its tooltip at once. -->
+  <Tooltip.Provider delayDuration={400}>
+    <Frame>
+      {@render children()}
+    </Frame>
+    <Toaster />
+  </Tooltip.Provider>
 </QueryClientProvider>

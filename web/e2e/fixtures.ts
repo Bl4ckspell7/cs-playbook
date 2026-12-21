@@ -55,6 +55,13 @@ export async function zoomText(page: Page, factor: number): Promise<void> {
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 export async function expectAccessible(page: Page): Promise<void> {
+  // A menu or sheet still fading in would be measured at part opacity. bits-ui marks one that is
+  // about to come or go, and only then does its transition run: wait until both are over.
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-starting-style], [data-ending-style]") === null &&
+      document.getAnimations().every((a) => a.playState !== "running"),
+  );
   const { violations } = await new AxeBuilder({ page }).withTags(wcagTags).analyze();
   const found = violations.map(
     (v) =>

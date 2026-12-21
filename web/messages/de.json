@@ -38,5 +38,22 @@
   "not_found_body": "Unter dieser Adresse gibt es nichts.",
   "error_title": "Etwas ist schiefgelaufen",
   "error_body": "Lade die Seite neu, um es noch einmal zu versuchen.",
-  "go_home": "Zur Startseite"
+  "go_home": "Zur Startseite",
+  "copied": "Kopiert",
+  "copy_failed": "Kopieren fehlgeschlagen",
+  "remove_item": "{label} entfernen",
+  "status_active": "Aktiv",
+  "status_practice": "Übung",
+  "status_draft": "Entwurf",
+  "status_review": "Prüfung",
+  "status_archived": "Archiviert",
+  "close": "Schließen",
+  "cancel": "Abbrechen",
+  "sheet_expand": "Aufklappen",
+  "sheet_expand_full": "Ganz aufklappen",
+  "sheet_collapse": "Zuklappen",
+  "flag_outdated": "Veraltet",
+  "flag_featured": "Empfohlen",
+  "flag_copy_of": "Kopie von {name}",
+  "breadcrumb": "Navigationspfad"
 }

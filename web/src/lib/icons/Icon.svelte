@@ -11,11 +11,13 @@
 <script lang="ts">
   interface Props {
     name: string; // set/name, e.g. "ui/grid"
-    size?: number;
+    // Pixels; null leaves the size to `class` (e.g. "size-4 roomy:size-[18px]").
+    size?: number | null;
     class?: string;
   }
 
   let { name, size = 24, class: className }: Props = $props();
+  const px = $derived(size === null ? undefined : `${size}px`);
   const svg = $derived(icons.get(name));
 
   $effect(() => {
@@ -28,8 +30,8 @@
 <!-- Decorative: the control that holds it carries the name. -->
 <span
   class={["inline-flex shrink-0 [&>svg]:size-full", className]}
-  style:width="{size}px"
-  style:height="{size}px"
+  style:width={px}
+  style:height={px}
   aria-hidden="true"
 >
   {@html svg}

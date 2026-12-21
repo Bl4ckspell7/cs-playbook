@@ -5,6 +5,8 @@
   import markOnLight from "#lib/brand/cs-playbook-mark-16-on-light.svg";
   import Icon from "#lib/icons/Icon.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import MenuContent from "#lib/ui/MenuContent.svelte";
+  import MenuItem from "#lib/ui/MenuItem.svelte";
   import AccountArea from "./AccountArea.svelte";
   import { sectionLabel } from "./labels.js";
   import { desktopSections, sectionOf } from "./nav.js";
@@ -28,28 +30,13 @@
     >
       <span class="truncate">{label}</span><Icon name="ui/chev" size={16} />
     </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content
-        align="start"
-        sideOffset={2}
-        class="border-line-strong bg-raised shadow-pop z-50 min-w-56 border p-1"
-      >
-        {#each desktopSections as s (s.id)}
-          <DropdownMenu.Item>
-            {#snippet child({ props })}
-              <a
-                {...props}
-                href={s.href}
-                aria-current={current?.id === s.id ? "page" : undefined}
-                class="tracking-label text-ink data-highlighted:bg-surface flex h-11 items-center gap-3 px-3 font-mono text-xs uppercase outline-none"
-              >
-                <Icon name={s.icon} size={20} />{sectionLabel(s.id)}
-              </a>
-            {/snippet}
-          </DropdownMenu.Item>
-        {/each}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
+    <MenuContent sideOffset={2} class="min-w-56">
+      {#each desktopSections as s (s.id)}
+        <MenuItem href={s.href} current={current?.id === s.id} icon={s.icon} mono>
+          {sectionLabel(s.id)}
+        </MenuItem>
+      {/each}
+    </MenuContent>
   </DropdownMenu.Root>
 
   <div class="flex-1"></div>
