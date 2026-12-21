@@ -4,7 +4,8 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-// The Go server (make dev-serve) answers /api and /ws; Vite serves everything else in development.
+// The Go server (make dev-serve) answers /api, /auth (the sign-in callbacks) and /ws; Vite serves
+// everything else in development.
 const backend = "http://127.0.0.1:8080";
 
 export default defineConfig({
@@ -29,6 +30,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": backend,
+      "/auth": backend,
       "/ws": { target: backend, ws: true },
     },
   },

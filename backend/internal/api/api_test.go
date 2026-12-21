@@ -9,16 +9,25 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/testutil/apitest"
 )
 
-// newClient serves the API behind the request id middleware, as serve does.
+// newClient serves the API behind the request id middleware, as serve does. Its identity module has
+// no store: these tests never get past the security check to one. The identity module's own tests
+// cover its operations against Postgres.
 func newClient(t *testing.T, build buildinfo.Info) (*apitest.Client, *bytes.Buffer) {
 	t.Helper()
 	var logs bytes.Buffer
-	h, err := NewHandler(Deps{Logger: slog.New(slog.NewJSONHandler(&logs, nil)), Build: build})
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	svc, err := app.New(app.Options{PublicURL: "https://cs.example.org", Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(Deps{Logger: logger, Build: build, Identity: httpapi.New(svc, httpapi.NewCookies(true), logger)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,9 +50,9 @@ func TestMeta(t *testing.T) {
 		want  string
 	}{
 		{"stamped build", buildinfo.Info{Version: "v0.1.0", Commit: "abc1234", Date: "2026-12-20T10:00:00Z"},
-			`{"builtAt":"2026-12-20T10:00:00Z","commit":"abc1234","version":"v0.1.0"}`},
+			`{"builtAt":"2026-12-20T10:00:00Z","commit":"abc1234","signInMethods":[],"version":"v0.1.0"}`},
 		{"go run", buildinfo.Info{Version: "dev"},
-			`{"builtAt":null,"commit":"unknown","version":"dev"}`},
+			`{"builtAt":null,"commit":"unknown","signInMethods":[],"version":"dev"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := newClient(t, tc.build)

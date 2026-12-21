@@ -24,7 +24,7 @@ func newWorkerCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			rt, closeRT, err := setup(cmd, "cs-playbook worker")
+			rt, closeRT, err := setup(cmd, "cs-playbook worker", false)
 			if err != nil {
 				return err
 			}

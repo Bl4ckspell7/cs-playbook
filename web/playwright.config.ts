@@ -23,7 +23,12 @@ export default defineConfig({
     command: "../bin/cs-playbook serve",
     url: `http://${addr}/readyz`,
     // Warnings and errors only: the access log of every request would drown the test output.
-    env: { CSP_HTTP_ADDR: addr, CSP_LOG_FORMAT: "text", CSP_LOG_LEVEL: "warn" },
+    env: {
+      CSP_HTTP_ADDR: addr,
+      CSP_PUBLIC_URL: `http://${addr}`,
+      CSP_LOG_FORMAT: "text",
+      CSP_LOG_LEVEL: "warn",
+    },
     reuseExistingServer: false,
     stdout: "ignore",
     stderr: "pipe",

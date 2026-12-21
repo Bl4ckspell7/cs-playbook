@@ -5,6 +5,8 @@ info:
   description: |
     The API the cs-playbook web app is built on. Every error is an RFC 9457 problem
     (`application/problem+json`) whose `requestId` matches the `X-Request-Id` response header.
+
+    A browser's POST, PUT, PATCH or DELETE from another site is refused with a 403.
   license:
     name: GPL-3.0-only
     identifier: GPL-3.0-only
@@ -16,7 +18,9 @@ tags:
   - name: meta
     description: Facts about this instance.
   - name: identity
-    description: Accounts and sign-in.
+    description: Accounts, sign-in and sign-up.
+  - name: admin
+    description: Running the instance. Admins only.
 paths:
   /meta:
     get:
@@ -26,7 +30,7 @@ paths:
       security: []
       responses:
         "200":
-          description: The instance's version and build.
+          description: The instance's version, build and sign-in methods.
           content:
             application/json:
               schema:
@@ -49,12 +53,210 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /session:
+    delete:
+      operationId: signOut
+      summary: Sign out
+      description: Ends the session and clears its cookie.
+      tags: [identity]
+      responses:
+        "204":
+          description: Signed out.
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /sign-in/{provider}:
+    post:
+      operationId: startSignIn
+      summary: Start signing in
+      description: |
+        Sets the sign-in cookie and answers with where to send the browser. The provider sends it back
+        to `/auth/{provider}/callback`, which goes on to `returnTo`, to `/sign-up` for a new account
+        with a valid invite, or to `/sign-in?problem=…`.
+      tags: [identity]
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z]{1,20}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: Send the browser to `url`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInRedirect"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /sign-up:
+    get:
+      operationId: getSignUp
+      summary: The sign-up waiting for this browser
+      tags: [identity]
+      security:
+        - signInCookie: []
+      responses:
+        "200":
+          description: The provider and suggestions to start the form from.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingSignUp"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: signUp
+      summary: Create the account and sign in
+      description: Uses the invite the sign-in started with, sets the session cookie and clears the sign-in cookie.
+      tags: [identity]
+      security:
+        - signInCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+      responses:
+        "201":
+          description: The new account, signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUp"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /invites/{code}:
+    get:
+      operationId: getInvite
+      summary: Check an invite
+      description: Answers for an invite that still works, and with a 404 for any other code.
+      tags: [identity]
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: The invite works.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteCheck"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/invites:
+    get:
+      operationId: listInvites
+      summary: List the instance invites
+      tags: [admin]
+      responses:
+        "200":
+          description: The newest invites first, at most 200.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createInvite
+      summary: Create an instance invite
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteRequest"
+      responses:
+        "201":
+          description: The invite and its link. Only the link's hash is kept, so this is the only time it is shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedInvite"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/invites/{id}:
+    delete:
+      operationId: revokeInvite
+      summary: Revoke an instance invite
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The invite no longer works.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
       name: __Host-csp_session
+      description: The session. Over plain HTTP (development only) the cookie is `csp_session`.
+    signInCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-csp_signin
+      description: A sign-in in progress. Over plain HTTP (development only) the cookie is `csp_signin`.
   responses:
     Problem:
       description: An RFC 9457 problem.
@@ -88,7 +290,7 @@ components:
           description: Matches the `X-Request-Id` response header and the server log.
     Meta:
       type: object
-      required: [version, commit, builtAt]
+      required: [version, commit, builtAt, signInMethods]
       properties:
         version:
           type: string
@@ -98,9 +300,14 @@ components:
         builtAt:
           type: [string, "null"]
           format: date-time
+        signInMethods:
+          type: array
+          description: The ways to sign in on this instance, for `POST /sign-in/{provider}`.
+          items:
+            type: string
     Account:
       type: object
-      required: [id, username, displayName]
+      required: [id, username, displayName, admin]
       properties:
         id:
           type: string
@@ -109,3 +316,133 @@ components:
           type: string
         displayName:
           type: string
+        admin:
+          type: boolean
+          description: Whether the account runs the instance.
+    SignInRequest:
+      type: object
+      properties:
+        returnTo:
+          type: string
+          maxLength: 2048
+          description: A path on this site to come back to. Anything else leads to `/`.
+        invite:
+          type: string
+          maxLength: 64
+          description: An invite code, so a new account can be made.
+        hint:
+          type: string
+          maxLength: 64
+          description: A name the person typed, for methods that take one.
+    SignInRedirect:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri-reference
+    PendingSignUp:
+      type: object
+      required: [provider, username, displayName]
+      properties:
+        provider:
+          type: string
+        username:
+          type: string
+          description: A suggestion from the provider's name; may be empty.
+        displayName:
+          type: string
+          description: A suggestion from the provider's name; may be empty.
+    SignUpRequest:
+      type: object
+      required: [username, displayName]
+      properties:
+        username:
+          type: string
+          maxLength: 64
+          description: 3 to 24 letters a–z, digits, `_` and `-`; unique ignoring case.
+        displayName:
+          type: string
+          maxLength: 128
+          description: 1 to 32 characters.
+    SignedUp:
+      type: object
+      required: [account, returnTo]
+      properties:
+        account:
+          $ref: "#/components/schemas/Account"
+        returnTo:
+          type: string
+    InviteCheck:
+      type: object
+      required: [expiresAt, grantsAdmin]
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        grantsAdmin:
+          type: boolean
+          description: Whether the account made through it becomes an admin (the bootstrap link).
+    InviteStatus:
+      type: string
+      enum: [active, used, expired, revoked]
+    Invite:
+      type: object
+      required: [id, note, grantsAdmin, maxUses, uses, status, createdBy, createdAt, expiresAt, revokedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        note:
+          type: string
+        grantsAdmin:
+          type: boolean
+        maxUses:
+          type: integer
+        uses:
+          type: integer
+        status:
+          $ref: "#/components/schemas/InviteStatus"
+        createdBy:
+          type: [string, "null"]
+          description: The username of the admin who made it; null for the bootstrap command's links.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: [string, "null"]
+          format: date-time
+    InviteList:
+      type: object
+      required: [invites]
+      properties:
+        invites:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invite"
+    InviteRequest:
+      type: object
+      required: [expiresInDays, maxUses]
+      properties:
+        note:
+          type: string
+          maxLength: 200
+          description: Who it is for; up to 80 characters.
+        expiresInDays:
+          type: integer
+          description: 1, 7 or 30.
+        maxUses:
+          type: integer
+          description: 1 to 50 sign-ups.
+    CreatedInvite:
+      type: object
+      required: [invite, url]
+      properties:
+        invite:
+          $ref: "#/components/schemas/Invite"
+        url:
+          type: string
+          format: uri
