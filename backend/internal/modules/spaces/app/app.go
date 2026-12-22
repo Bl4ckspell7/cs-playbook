@@ -1,5 +1,5 @@
-// Package app holds the spaces module's use cases: the personal space of each account, teams, and who
-// may do what in a space. It defines the port its adapters implement.
+// Package app holds the spaces module's use cases: the personal space of each account, teams, how people
+// join them, and who may do what in a space. It defines the port its adapters implement.
 package app
 
 import (
@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	identity "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/domain"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/policy"
@@ -25,9 +26,14 @@ type Team struct {
 	Links         []domain.Link
 	DiscordInvite string // "" for none
 	Public        bool
-	Members       int
+	// AcceptsRequests is whether people can ask to join, which takes a public page.
+	AcceptsRequests bool
+	Members         int
+	OpenRequests    int // for those who may manage the team
 	// Role is the actor's; policy.Nobody for someone outside the team.
 	Role policy.Role
+	// Requested is whether the actor, from outside the team, has asked to join.
+	Requested bool
 }
 
 // NewTeam is a team to create.
@@ -46,6 +52,8 @@ type TeamChange struct {
 	Links         *[]domain.Link
 	DiscordInvite *string
 	Public        *bool
+	// AcceptsRequests turns join requests on or off. Open ones stay, unless the team turns private.
+	AcceptsRequests *bool
 }
 
 // Membership is a team an account belongs to.
@@ -93,6 +101,8 @@ type Store interface {
 	// TeamBySlug finds the team at an address, an old one included. Its Role is left empty. lock holds
 	// the team until the transaction ends.
 	TeamBySlug(ctx context.Context, slug string, lock bool) (Team, error)
+	// TeamByID is TeamBySlug for a team whose space is known.
+	TeamByID(ctx context.Context, space uuid.UUID, lock bool) (Team, error)
 	// UpdateTeam changes the set fields, except for the address.
 	UpdateTeam(ctx context.Context, space uuid.UUID, c TeamChange) error
 	// MoveTeam gives the team a new address, or one of its old ones back, and keeps the last keep of
@@ -101,25 +111,69 @@ type Store interface {
 	// DeleteTeam deletes the space with all the module keeps in it, and records the event in the
 	// outbox; only inside InTx.
 	DeleteTeam(ctx context.Context, space uuid.UUID) error
+
+	// The rest changes a team's people. Callers hold the team, so the changes take turns.
+
+	// MembersOf returns the team's members without their names, in no order.
+	MembersOf(ctx context.Context, space uuid.UUID) ([]Member, error)
+	// AddMember also settles the account's open join request.
+	AddMember(ctx context.Context, space, account uuid.UUID, role policy.Role, now time.Time) error
+	SetRole(ctx context.Context, space, account uuid.UUID, role policy.Role) error
+	DeleteMember(ctx context.Context, space, account uuid.UUID) error
+	RecordRemoval(ctx context.Context, space, account uuid.UUID, now time.Time) error
+	// RemovedAt returns when the team last removed the account; ErrNotFound when it hasn't.
+	RemovedAt(ctx context.Context, space, account uuid.UUID) (time.Time, error)
+
+	CreateInvite(ctx context.Context, codeHash []byte, i Invite) (uuid.UUID, error)
+	InviteByCode(ctx context.Context, codeHash []byte) (Invite, error)
+	// InvitesOf returns the team's invites, the newest first, spent ones included.
+	InvitesOf(ctx context.Context, space uuid.UUID) ([]Invite, error)
+	UseInvite(ctx context.Context, id uuid.UUID) error
+	// DeleteInvite reports whether the team had this invite.
+	DeleteInvite(ctx context.Context, space, id uuid.UUID) (bool, error)
+	// DeleteInvitesBy ends every invite the account made for the team.
+	DeleteInvitesBy(ctx context.Context, space, account uuid.UUID) error
+	// DeleteSpentInvites deletes the team's used-up and expired invites.
+	DeleteSpentInvites(ctx context.Context, space uuid.UUID, now time.Time) error
+
+	// CreateJoinRequest changes nothing when the account has asked already.
+	CreateJoinRequest(ctx context.Context, space, account uuid.UUID, now time.Time) error
+	HasJoinRequest(ctx context.Context, space, account uuid.UUID) (bool, error)
+	// JoinRequestsOf returns the requests without names, the oldest first.
+	JoinRequestsOf(ctx context.Context, space uuid.UUID) ([]JoinRequest, error)
+	// DeleteJoinRequest reports whether the account had asked.
+	DeleteJoinRequest(ctx context.Context, space, account uuid.UUID) (bool, error)
+	// DeleteJoinRequests deletes all of the team's requests.
+	DeleteJoinRequests(ctx context.Context, space uuid.UUID) error
+}
+
+// People knows the names behind accounts; the identity module's service does.
+type People interface {
+	People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]identity.Person, error)
 }
 
 // Options configures a Service.
 type Options struct {
 	Store  Store
-	Logger *slog.Logger     // nil logs nothing
-	Now    func() time.Time // nil means time.Now
+	People People
+	// PublicURL is the origin people open the app at, for the links of invites.
+	PublicURL string
+	Logger    *slog.Logger     // nil logs nothing
+	Now       func() time.Time // nil means time.Now
 }
 
 // Service runs the spaces use cases.
 type Service struct {
-	store  Store
-	logger *slog.Logger
-	now    func() time.Time
+	store     Store
+	people    People
+	publicURL string
+	logger    *slog.Logger
+	now       func() time.Time
 }
 
 // New returns a Service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, logger: o.Logger, now: o.Now}
+	s := &Service{store: o.Store, people: o.People, publicURL: o.PublicURL, logger: o.Logger, now: o.Now}
 	if s.logger == nil {
 		s.logger = slog.New(slog.DiscardHandler)
 	}

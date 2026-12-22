@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	identitydb "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/postgres"
 	identity "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/adapters/postgres"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/app"
@@ -28,6 +29,8 @@ import (
 )
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+const publicURL = "https://cs.example.org"
 
 type harness struct {
 	t         *testing.T
@@ -54,7 +57,10 @@ func newHarnessWith(t *testing.T, wrap func(app.Store) app.Store) *harness {
 	if wrap != nil {
 		store = wrap(store)
 	}
-	h.svc = app.New(app.Options{Store: store, Now: func() time.Time { return h.now }})
+	h.svc = app.New(app.Options{
+		Store: store, People: identitydb.New(h.pool, h.publisher), PublicURL: publicURL,
+		Now: func() time.Time { return h.now },
+	})
 	return h
 }
 
@@ -89,7 +95,7 @@ func (h *harness) team(a actor.Actor, slug string) app.Team {
 	return t
 }
 
-// join puts a into a team. Joining is still to come, so it writes the row itself.
+// join puts a into a team with any role, which no invite does.
 func (h *harness) join(a actor.Actor, team app.Team, role policy.Role) {
 	h.t.Helper()
 	_, err := h.pool.Exec(h.t.Context(),

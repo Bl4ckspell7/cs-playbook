@@ -155,6 +155,27 @@ func (s *Store) TeamBySlug(ctx context.Context, slug string, lock bool) (app.Tea
 			return app.Team{}, notFound(err)
 		}
 	}
+	return s.team(ctx, slug)
+}
+
+// TeamByID implements app.Store.
+func (s *Store) TeamByID(ctx context.Context, space uuid.UUID, lock bool) (app.Team, error) {
+	if lock {
+		if s.tx == nil {
+			return app.Team{}, errors.New("spaces: locking a team outside a transaction")
+		}
+		if _, err := s.q.LockTeam(ctx, space); err != nil {
+			return app.Team{}, notFound(err)
+		}
+	}
+	slug, err := s.q.CurrentSlug(ctx, space)
+	if err != nil {
+		return app.Team{}, notFound(err)
+	}
+	return s.team(ctx, slug)
+}
+
+func (s *Store) team(ctx context.Context, slug string) (app.Team, error) {
 	r, err := s.q.TeamBySlug(ctx, slug)
 	if err != nil {
 		return app.Team{}, notFound(err)
@@ -165,7 +186,8 @@ func (s *Store) TeamBySlug(ctx context.Context, slug string, lock bool) (app.Tea
 	}
 	t := app.Team{
 		Space: r.SpaceID, Slug: r.Slug, Name: r.Name, Tag: r.Tag, About: r.About, DiscordInvite: r.DiscordInvite,
-		Public: r.Public, Members: int(r.Members), Links: make([]domain.Link, 0, len(links)),
+		Public: r.Public, AcceptsRequests: r.AcceptsRequests, Members: int(r.Members), OpenRequests: int(r.OpenRequests),
+		Links: make([]domain.Link, 0, len(links)),
 	}
 	for _, l := range links {
 		t.Links = append(t.Links, domain.Link{Label: l.Label, URL: l.Url})
@@ -178,6 +200,7 @@ func (s *Store) UpdateTeam(ctx context.Context, space uuid.UUID, c app.TeamChang
 	return s.inTx(ctx, func(s *Store) error {
 		err := s.q.UpdateTeam(ctx, spacesdb.UpdateTeamParams{
 			SpaceID: space, Name: c.Name, Tag: c.Tag, About: c.About, DiscordInvite: c.DiscordInvite, Public: c.Public,
+			AcceptsRequests: c.AcceptsRequests,
 		})
 		if err != nil || c.Links == nil {
 			return err
