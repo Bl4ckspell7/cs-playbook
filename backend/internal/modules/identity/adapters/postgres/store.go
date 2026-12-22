@@ -96,14 +96,18 @@ func (s *Store) CreateAccount(ctx context.Context, a app.NewAccount) (app.Accoun
 }
 
 // CreateLogin implements app.Store.
-func (s *Store) CreateLogin(ctx context.Context, provider, subject string, account uuid.UUID) error {
-	err := s.q.InsertLogin(ctx, identitydb.InsertLoginParams{Provider: provider, Subject: subject, AccountID: account})
+func (s *Store) CreateLogin(ctx context.Context, provider string, who app.External, account uuid.UUID) error {
+	err := s.q.InsertLogin(ctx, identitydb.InsertLoginParams{
+		Provider: provider, Subject: who.Subject, Handle: nullable(who.Handle), AccountID: account,
+	})
 	return uniqueViolation(err)
 }
 
 // TouchLogin implements app.Store.
-func (s *Store) TouchLogin(ctx context.Context, provider, subject string, now time.Time) error {
-	return s.q.TouchLogin(ctx, identitydb.TouchLoginParams{Now: now, Provider: provider, Subject: subject})
+func (s *Store) TouchLogin(ctx context.Context, provider string, who app.External, now time.Time) error {
+	return s.q.TouchLogin(ctx, identitydb.TouchLoginParams{
+		Now: now, Handle: nullable(who.Handle), Provider: provider, Subject: who.Subject,
+	})
 }
 
 // LoginsOf implements app.Store.
@@ -114,7 +118,10 @@ func (s *Store) LoginsOf(ctx context.Context, account uuid.UUID) ([]app.Login, e
 	}
 	out := make([]app.Login, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, app.Login{Provider: r.Provider, Subject: r.Subject, LinkedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt})
+		out = append(out, app.Login{
+			Provider: r.Provider, Subject: r.Subject, Handle: deref(r.Handle), LinkedAt: r.CreatedAt,
+			LastUsedAt: r.LastUsedAt,
+		})
 	}
 	return out, nil
 }
@@ -191,7 +198,7 @@ func (s *Store) CreateFlow(ctx context.Context, stateHash []byte, f app.Flow, no
 	}
 	return s.q.InsertFlow(ctx, identitydb.InsertFlowParams{
 		StateHash: stateHash, Provider: f.Provider, ReturnTo: f.ReturnTo, InviteID: f.InviteID,
-		LinkAccountID: f.LinkAccount, Now: now, ExpiresAt: f.ExpiresAt,
+		LinkAccountID: f.LinkAccount, Verifier: nullable(f.Verifier), Now: now, ExpiresAt: f.ExpiresAt,
 	})
 }
 
@@ -211,7 +218,9 @@ func (s *Store) FlowByState(ctx context.Context, stateHash []byte, now time.Time
 	}
 	return app.Flow{
 		ID: r.ID, Provider: r.Provider, ReturnTo: r.ReturnTo, InviteID: r.InviteID, LinkAccount: r.LinkAccountID,
-		Subject: deref(r.Subject), Name: deref(r.Name), ExpiresAt: r.ExpiresAt,
+		Verifier:  deref(r.Verifier),
+		External:  app.External{Subject: deref(r.Subject), Name: deref(r.Name), Handle: deref(r.Handle)},
+		ExpiresAt: r.ExpiresAt,
 	}, nil
 }
 
@@ -222,10 +231,18 @@ func deref(s *string) string {
 	return *s
 }
 
+// nullable is the inverse of deref: the empty string is NULL.
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 // SetFlowIdentity implements app.Store.
-func (s *Store) SetFlowIdentity(ctx context.Context, id uuid.UUID, subject, name string, expires time.Time) error {
+func (s *Store) SetFlowIdentity(ctx context.Context, id uuid.UUID, who app.External, expires time.Time) error {
 	return s.q.SetFlowIdentity(ctx, identitydb.SetFlowIdentityParams{
-		ID: id, Subject: &subject, Name: &name, ExpiresAt: expires,
+		ID: id, Subject: nullable(who.Subject), Name: nullable(who.Name), Handle: nullable(who.Handle), ExpiresAt: expires,
 	})
 }
 

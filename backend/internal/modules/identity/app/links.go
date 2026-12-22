@@ -83,9 +83,14 @@ func (s *Service) StartLink(ctx context.Context, a actor.Actor, provider, hint s
 	}
 	now := s.now()
 	account := a.AccountID
-	f := Flow{Provider: provider, ReturnTo: linkReturn, LinkAccount: &account, ExpiresAt: now.Add(flowLifetime)}
+	f := Flow{
+		Provider: provider, ReturnTo: linkReturn, LinkAccount: &account,
+		Verifier: token.New(token.Long), ExpiresAt: now.Add(flowLifetime),
+	}
 	state := linkState + token.New(token.Long)
-	target, err := p.Start(ctx, StartInput{State: state, Callback: s.callback(p.Name()), Hint: hint})
+	target, err := p.Start(ctx, StartInput{
+		State: state, Verifier: f.Verifier, Callback: s.callback(p.Name()), Hint: hint,
+	})
 	if err != nil {
 		return Started{}, err
 	}
@@ -102,7 +107,7 @@ var (
 
 // completeLink adds the login the provider vouched for to the flow's account. The browser must still
 // be signed in to that account: a session that changed hands meanwhile gets nothing linked.
-func (s *Service) completeLink(ctx context.Context, f Flow, state, subject string, now time.Time, session string) (Completed, error) {
+func (s *Service) completeLink(ctx context.Context, f Flow, state string, who External, now time.Time, session string) (Completed, error) {
 	done := Completed{Link: true, ReturnTo: f.ReturnTo}
 	account := *f.LinkAccount
 	err := s.store.InTx(ctx, func(st Store) error {
@@ -127,7 +132,7 @@ func (s *Service) completeLink(ctx context.Context, f Flow, state, subject strin
 		if err := st.LockAccount(ctx, account); err != nil {
 			return err
 		}
-		switch owner, err := st.AccountByLogin(ctx, f.Provider, subject); {
+		switch owner, err := st.AccountByLogin(ctx, f.Provider, who.Subject); {
 		case err == nil && owner.ID == account:
 			done.Outcome = Linked
 			return nil
@@ -145,7 +150,7 @@ func (s *Service) completeLink(ctx context.Context, f Flow, state, subject strin
 			done.Outcome = HasProvider
 			return nil
 		}
-		switch err := st.CreateLogin(ctx, f.Provider, subject, account); {
+		switch err := st.CreateLogin(ctx, f.Provider, who, account); {
 		case errors.Is(err, ErrLoginTaken): // another account took it this very moment
 			return errLinkTaken
 		case errors.Is(err, ErrProviderTaken):
