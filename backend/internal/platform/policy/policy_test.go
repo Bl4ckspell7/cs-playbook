@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"testing"
 )
 
@@ -31,6 +32,26 @@ func TestCan(t *testing.T) {
 	}
 	if Can(Owner, "no-such-action") || Can("no-such-role", View) {
 		t.Error("something unknown is allowed")
+	}
+}
+
+// Who may change whom: the owner everyone but themselves, admins only editors and viewers. Whatever
+// isn't listed is refused.
+func TestCanSetRoleAndRemove(t *testing.T) {
+	below := map[Role][]Role{Owner: {Admin, Editor, Viewer}, Admin: {Editor, Viewer}}
+	for _, by := range roles {
+		for _, from := range roles {
+			may := slices.Contains(below[by], from)
+			if got := CanRemove(by, from); got != may {
+				t.Errorf("CanRemove(%q, %q) = %v, want %v", by, from, got, may)
+			}
+			for _, to := range roles {
+				want := may && slices.Contains(below[by], to)
+				if got := CanSetRole(by, from, to); got != want {
+					t.Errorf("CanSetRole(%q, %q, %q) = %v, want %v", by, from, to, got, want)
+				}
+			}
+		}
 	}
 }
 

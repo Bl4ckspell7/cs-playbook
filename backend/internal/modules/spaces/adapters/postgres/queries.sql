@@ -43,8 +43,9 @@ VALUES (@space_id, @account_id, @role, @now);
 
 -- The team at an address, which may be one of its old ones.
 -- name: TeamBySlug :one
-SELECT t.space_id, c.slug, t.name, t.tag, t.about, t.discord_invite, t.public,
-    (SELECT count(*) FROM spaces.member m WHERE m.space_id = t.space_id) AS members
+SELECT t.space_id, c.slug, t.name, t.tag, t.about, t.discord_invite, t.public, t.accepts_requests,
+    (SELECT count(*) FROM spaces.member m WHERE m.space_id = t.space_id) AS members,
+    (SELECT count(*) FROM spaces.join_request r WHERE r.space_id = t.space_id) AS open_requests
 FROM spaces.team_slug a
 JOIN spaces.team t ON t.space_id = a.space_id
 JOIN spaces.team_slug c ON c.space_id = t.space_id AND c.current
@@ -61,13 +62,20 @@ JOIN spaces.team t ON t.space_id = a.space_id
 WHERE a.slug = @slug
 FOR NO KEY UPDATE OF t;
 
+-- name: LockTeam :one
+SELECT space_id FROM spaces.team WHERE space_id = @space_id FOR NO KEY UPDATE;
+
+-- name: CurrentSlug :one
+SELECT slug FROM spaces.team_slug WHERE space_id = @space_id AND current;
+
 -- name: UpdateTeam :exec
 UPDATE spaces.team SET
     name = coalesce(sqlc.narg(name), name),
     tag = coalesce(sqlc.narg(tag), tag),
     about = coalesce(sqlc.narg(about), about),
     discord_invite = coalesce(sqlc.narg(discord_invite), discord_invite),
-    public = coalesce(sqlc.narg(public), public)
+    public = coalesce(sqlc.narg(public), public),
+    accepts_requests = coalesce(sqlc.narg(accepts_requests), accepts_requests)
 WHERE space_id = @space_id;
 
 -- name: DeleteLinks :exec
@@ -101,3 +109,72 @@ WHERE d.slug IN (
 
 -- name: DeleteSpace :exec
 DELETE FROM spaces.space WHERE id = @id;
+
+-- name: MembersOf :many
+SELECT account_id, role, joined_at FROM spaces.member WHERE space_id = @space_id;
+
+-- name: SetRole :exec
+UPDATE spaces.member SET role = @role WHERE space_id = @space_id AND account_id = @account_id;
+
+-- name: DeleteMember :exec
+DELETE FROM spaces.member WHERE space_id = @space_id AND account_id = @account_id;
+
+-- name: RecordRemoval :exec
+INSERT INTO spaces.removed_member (space_id, account_id, removed_at)
+VALUES (@space_id, @account_id, @now)
+ON CONFLICT (space_id, account_id) DO UPDATE SET removed_at = excluded.removed_at;
+
+-- name: RemovedAt :one
+SELECT removed_at FROM spaces.removed_member WHERE space_id = @space_id AND account_id = @account_id;
+
+-- name: InsertInvite :one
+INSERT INTO spaces.invite (space_id, code_hash, note, role, max_uses, created_by, created_at, expires_at)
+VALUES (@space_id, @code_hash, @note, @role, @max_uses, @created_by, @now, @expires_at)
+RETURNING id;
+
+-- name: InviteByCode :one
+SELECT id, space_id, note, role, max_uses, uses, created_by, created_at, expires_at
+FROM spaces.invite
+WHERE code_hash = @code_hash;
+
+-- name: InvitesOf :many
+SELECT id, space_id, note, role, max_uses, uses, created_by, created_at, expires_at
+FROM spaces.invite
+WHERE space_id = @space_id
+ORDER BY created_at DESC, id DESC;
+
+-- name: UseInvite :exec
+UPDATE spaces.invite SET uses = uses + 1 WHERE id = @id;
+
+-- name: DeleteInvite :execrows
+DELETE FROM spaces.invite WHERE id = @id AND space_id = @space_id;
+
+-- name: DeleteInvitesBy :exec
+DELETE FROM spaces.invite WHERE space_id = @space_id AND created_by = @account_id;
+
+-- Used-up and expired ones.
+-- name: DeleteSpentInvites :exec
+DELETE FROM spaces.invite
+WHERE space_id = @space_id AND (uses >= max_uses OR expires_at <= @now::timestamptz);
+
+-- Asking again changes nothing.
+-- name: InsertJoinRequest :exec
+INSERT INTO spaces.join_request (space_id, account_id, created_at)
+VALUES (@space_id, @account_id, @now)
+ON CONFLICT (space_id, account_id) DO NOTHING;
+
+-- name: JoinRequestsOf :many
+SELECT account_id, created_at FROM spaces.join_request
+WHERE space_id = @space_id
+ORDER BY created_at, account_id;
+
+-- name: HasJoinRequest :one
+SELECT EXISTS (
+    SELECT 1 FROM spaces.join_request WHERE space_id = @space_id AND account_id = @account_id
+);
+
+-- name: DeleteJoinRequest :execrows
+DELETE FROM spaces.join_request WHERE space_id = @space_id AND account_id = @account_id;
+
+-- name: DeleteJoinRequests :exec
+DELETE FROM spaces.join_request WHERE space_id = @space_id;

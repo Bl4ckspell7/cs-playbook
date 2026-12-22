@@ -68,7 +68,9 @@ func newSite(t *testing.T) *site {
 	accounts := identityhttp.New(s.identity, identityhttp.NewCookies(true), logger)
 	h, err := api.NewHandler(api.Deps{
 		Logger: logger, Identity: accounts,
-		Spaces: httpapi.New(app.New(app.Options{Store: postgres.New(pool, publisher), Now: now})),
+		Spaces: httpapi.New(app.New(app.Options{
+			Store: postgres.New(pool, publisher), People: s.identity, PublicURL: origin, Now: now,
+		})),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +154,7 @@ func (s *site) people() (boss, kim *browser) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	code := link[strings.LastIndex(link, "/")+1:]
+	code := link[strings.LastIndex(link, "#")+1:]
 	boss, kim = s.browser(), s.browser()
 	name := "boss"
 	start := boss.do(http.MethodPost, "/api/v1/sign-in/dev", apigen.SignInRequest{Hint: &name, Invite: &code})
@@ -165,8 +167,9 @@ func (s *site) people() (boss, kim *browser) {
 	invite := boss.do(http.MethodPost, "/api/v1/admin/invites", apigen.InviteRequest{ExpiresInDays: 7, MaxUses: 1})
 	expect(s.t, invite, http.StatusCreated, "")
 	link = decode[apigen.CreatedInvite](s.t, invite).Url
-	expect(s.t, kim.do(http.MethodPost, "/api/v1/invites/"+link[strings.LastIndex(link, "/")+1:]+"/accounts",
-		apigen.PasswordSignUpRequest{Username: "kim", DisplayName: "Kim", Password: "correct horse battery"}), http.StatusCreated, "")
+	expect(s.t, kim.do(http.MethodPost, "/api/v1/accounts", apigen.PasswordSignUpRequest{
+		Invite: link[strings.LastIndex(link, "#")+1:], Username: "kim", DisplayName: "Kim", Password: "correct horse battery",
+	}), http.StatusCreated, "")
 	return boss, kim
 }
 
@@ -193,7 +196,7 @@ func TestTeams(t *testing.T) {
 	rec := kim.do(http.MethodPost, "/api/v1/teams", apigen.TeamRequest{Name: "Rotfuchs", Slug: "rotfuchs", Tag: ptr("rfx")})
 	expect(t, rec, http.StatusCreated, "")
 	team := decode[apigen.Team](t, rec)
-	if team.Public || team.Tag != "RFX" || team.Links == nil || team.Role == nil || *team.Role != apigen.TeamRoleOwner || team.Members == nil || *team.Members != 1 {
+	if team.Public || team.Tag != "RFX" || team.Links == nil || team.Role == nil || *team.Role != apigen.TeamRoleOwner || team.Members != 1 {
 		t.Errorf("created %+v", team)
 	}
 	mine := get[apigen.MySpaces](kim, "/api/v1/me/spaces")
@@ -222,10 +225,10 @@ func TestTeams(t *testing.T) {
 		Links: &[]apigen.TeamLink{{Label: "Site", Url: "https://example.org"}}, DiscordInvite: ptr("discord.gg/abc123"),
 	})
 	expect(t, rec, http.StatusOK, "")
-	// Now anyone sees it, also under the old address, but not who and how many are in it.
+	// Now anyone sees it, also under the old address.
 	seen := get[apigen.Team](visitor, at)
 	if seen.Slug != "red-foxes" || seen.About != "We play Mirage." || len(seen.Links) != 1 ||
-		seen.DiscordInvite != "https://discord.gg/abc123" || seen.Role != nil || seen.Members != nil {
+		seen.DiscordInvite != "https://discord.gg/abc123" || seen.Role != nil || seen.Members != 1 || seen.OpenRequests != nil {
 		t.Errorf("a visitor sees %+v", seen)
 	}
 	expect(t, boss.do(http.MethodPatch, at, apigen.TeamChange{Name: ptr("Mine")}), http.StatusForbidden, "")

@@ -58,7 +58,7 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 	warnAboutSignIn(rt, svc.Methods())
 	secure := rt.cfg.PublicURL.Secure()
 	identity := httpapi.New(svc, httpapi.NewCookies(secure), rt.logger)
-	spaces, err := newSpaces(rt)
+	spaces, err := newSpaces(rt, svc)
 	if err != nil {
 		return err
 	}

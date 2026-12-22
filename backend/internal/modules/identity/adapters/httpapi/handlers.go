@@ -168,13 +168,13 @@ func (h *Handlers) SignUp(ctx context.Context, req apigen.SignUpRequestObject) (
 	}, nil
 }
 
-// GetInvite implements apigen.StrictServerInterface.
-func (h *Handlers) GetInvite(ctx context.Context, req apigen.GetInviteRequestObject) (apigen.GetInviteResponseObject, error) {
-	inv, err := h.svc.CheckInvite(ctx, req.Code)
+// CheckInvite implements apigen.StrictServerInterface.
+func (h *Handlers) CheckInvite(ctx context.Context, req apigen.CheckInviteRequestObject) (apigen.CheckInviteResponseObject, error) {
+	inv, err := h.svc.CheckInvite(ctx, req.Body.Code)
 	if err != nil {
 		return nil, err
 	}
-	return apigen.GetInvite200JSONResponse{ExpiresAt: inv.ExpiresAt, GrantsAdmin: inv.GrantsAdmin}, nil
+	return apigen.CheckInvite200JSONResponse{ExpiresAt: inv.ExpiresAt, GrantsAdmin: inv.GrantsAdmin}, nil
 }
 
 func (h *Handlers) invite(i app.Invite) apigen.Invite {

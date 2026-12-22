@@ -52,7 +52,7 @@ func (r createAccountResponse) VisitCreateAccountResponse(w http.ResponseWriter)
 // CreateAccount implements apigen.StrictServerInterface.
 func (h *Handlers) CreateAccount(ctx context.Context, req apigen.CreateAccountRequestObject) (apigen.CreateAccountResponseObject, error) {
 	set, err := h.svc.SignUpWithPassword(ctx, app.PasswordSignUp{
-		Invite: req.Code, Username: req.Body.Username, DisplayName: req.Body.DisplayName,
+		Invite: req.Body.Invite, Username: req.Body.Username, DisplayName: req.Body.DisplayName,
 		Password: req.Body.Password, OldSession: incomingFrom(ctx).session,
 	})
 	if err != nil {

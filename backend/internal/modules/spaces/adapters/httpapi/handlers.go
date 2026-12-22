@@ -20,14 +20,18 @@ func New(svc *app.Service) *Handlers { return &Handlers{svc: svc} }
 func team(t app.Team) apigen.Team {
 	out := apigen.Team{
 		Id: t.Space, Slug: t.Slug, Name: t.Name, Tag: t.Tag, About: t.About, DiscordInvite: t.DiscordInvite,
-		Public: t.Public, Links: make([]apigen.TeamLink, 0, len(t.Links)),
+		Public: t.Public, AcceptsRequests: t.AcceptsRequests, Members: t.Members, Requested: t.Requested,
+		Links: make([]apigen.TeamLink, 0, len(t.Links)),
 	}
 	for _, l := range t.Links {
 		out.Links = append(out.Links, apigen.TeamLink{Label: l.Label, Url: l.URL})
 	}
 	if t.Role != policy.Nobody {
 		role := apigen.TeamRole(t.Role)
-		out.Role, out.Members = &role, &t.Members
+		out.Role = &role
+	}
+	if policy.Can(t.Role, policy.Manage) {
+		out.OpenRequests = &t.OpenRequests
 	}
 	return out
 }
@@ -75,7 +79,7 @@ func (h *Handlers) GetTeam(ctx context.Context, req apigen.GetTeamRequestObject)
 func (h *Handlers) UpdateTeam(ctx context.Context, req apigen.UpdateTeamRequestObject) (apigen.UpdateTeamResponseObject, error) {
 	c := app.TeamChange{
 		Name: req.Body.Name, Tag: req.Body.Tag, Slug: req.Body.Slug, About: req.Body.About,
-		DiscordInvite: req.Body.DiscordInvite, Public: req.Body.Public,
+		DiscordInvite: req.Body.DiscordInvite, Public: req.Body.Public, AcceptsRequests: req.Body.AcceptsRequests,
 	}
 	if req.Body.Links != nil {
 		links := make([]domain.Link, 0, len(*req.Body.Links))

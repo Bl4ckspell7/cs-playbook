@@ -121,9 +121,10 @@ test("a team from creating it to deleting it", async ({
   await expect(website).toHaveAttribute("href", "https://example.com/fuechse");
   await expect(website).toHaveAttribute("rel", "noopener noreferrer nofollow ugc");
   await expect(visitor.getByRole("link", { name: /^Join us on Discord/ })).toBeVisible();
-  // How many are in the team, and who, stays with the team.
-  await expect(visitor.getByText("1 member")).toHaveCount(0);
-  await expect(visitor.getByText(username)).toHaveCount(0);
+  // Who is in the team, by display name, which is the username in these tests.
+  await expect(visitor.getByText("FUX · Public · 1 member")).toBeVisible();
+  await expect(visitor.getByRole("listitem").filter({ hasText: username })).toBeVisible();
+  await expect(visitor.getByText(`@${username}`)).toHaveCount(0);
   await expect(visitor.getByRole("link", { name: "Settings", exact: true })).toHaveCount(1);
   await expectAccessible(visitor);
 

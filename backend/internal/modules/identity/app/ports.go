@@ -26,6 +26,8 @@ type Store interface {
 	AccountByLogin(ctx context.Context, provider, subject string) (Account, error)
 	// AccountByUsername finds an account by its username, ignoring case.
 	AccountByUsername(ctx context.Context, username string) (Account, error)
+	// People returns the people behind these ids; an id nobody has is missing.
+	People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error)
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
 	// CreateLogin gives account the login of who at provider, with their handle. It fails with
 	// ErrLoginTaken or ErrProviderTaken.

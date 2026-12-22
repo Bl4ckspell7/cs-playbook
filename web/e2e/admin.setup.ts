@@ -12,7 +12,7 @@ setup("the bootstrap link makes the admin", async ({ page }) => {
     env: { ...process.env, CSP_PUBLIC_URL: `http://${addr}`, CSP_LOG_LEVEL: "warn" },
     encoding: "utf8",
   });
-  const link = /http:\/\/\S+\/join\/\S+/.exec(out)?.[0];
+  const link = /http:\/\/\S+\/join#\S+/.exec(out)?.[0];
   expect(link, out).toBeTruthy();
 
   await page.goto(link ?? "");

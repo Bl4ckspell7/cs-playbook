@@ -41,9 +41,10 @@ export async function startSignIn(
 // An invite that still works, or null.
 export async function fetchInvite(code: string): Promise<InviteCheck | null> {
   try {
-    return unwrap(await api.GET("/invites/{code}", { params: { path: { code } } }));
+    return unwrap(await api.POST("/invites/check", { body: { code } }));
   } catch (error) {
-    if (isStatus(error, 404)) {
+    // 400: longer than any code is.
+    if (isStatus(error, 400, 410)) {
       return null;
     }
     throw error;
@@ -88,11 +89,13 @@ export async function signInWithPassword(username: string, password: string): Pr
 }
 
 // Creates an account with a password through an invite; the answer carries its recovery codes.
-export async function createAccount(
-  code: string,
-  body: { username: string; displayName: string; password: string },
-): Promise<PasswordSet> {
-  return unwrap(await api.POST("/invites/{code}/accounts", { params: { path: { code } }, body }));
+export async function createAccount(body: {
+  invite: string;
+  username: string;
+  displayName: string;
+  password: string;
+}): Promise<PasswordSet> {
+  return unwrap(await api.POST("/accounts", { body }));
 }
 
 export async function recoverPassword(body: {

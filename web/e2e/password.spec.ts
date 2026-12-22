@@ -27,9 +27,9 @@ test("a password sign-up shows the recovery codes once, then signs in", async ({
   const code = await createInvite(adminApi);
   const name = uniqueName("pat");
 
-  await page.goto(`/join/${code}`);
+  await page.goto(`/join#${code}`);
   await page.getByRole("link", { name: "Sign up with a password" }).click();
-  await expect(page).toHaveURL(`/join/${code}/password`);
+  await expect(page).toHaveURL(`/join/password#${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Create your account");
   await page.getByLabel("Username", { exact: true }).fill(name);
   await page.getByLabel("Display name", { exact: true }).fill("Pat the Tester");
@@ -179,10 +179,10 @@ test("a reset link sets a new password and signs out everywhere", async ({
 });
 
 test("the sign-up form checks the password", async ({ page, adminApi, expectedFailures }) => {
-  expectedFailures.push({ path: "/api/v1/invites/", status: 400 });
+  expectedFailures.push({ path: "/api/v1/accounts", status: 400 });
   const code = await createInvite(adminApi);
   const name = uniqueName("lou");
-  await page.goto(`/join/${code}/password`);
+  await page.goto(`/join/password#${code}`);
   await page.getByLabel("Username", { exact: true }).fill(name);
   await page.getByLabel("Display name", { exact: true }).fill("Lou");
   const password = page.getByLabel("Password", { exact: true });

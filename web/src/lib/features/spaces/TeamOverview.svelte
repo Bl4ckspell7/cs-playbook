@@ -1,9 +1,11 @@
 <script lang="ts">
   import Icon from "#lib/icons/Icon.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import Avatar from "#lib/ui/Avatar.svelte";
   import Button from "#lib/ui/Button.svelte";
   import EmptyState from "#lib/ui/EmptyState.svelte";
-  import type { Team } from "./api.js";
+  import { membersQuery, type Team } from "./api.js";
+  import AskToJoin from "./AskToJoin.svelte";
   import { teamHref } from "./current.js";
   import { canManage } from "./roles.js";
   import { parseUrl } from "./rules.js";
@@ -11,6 +13,7 @@
   let { team }: { team: Team } = $props();
 
   const manage = $derived(canManage(team.role));
+  const members = membersQuery(() => team.slug);
   const empty = $derived(!team.about && team.links.length === 0 && !team.discordInvite);
   const links = $derived([
     ...(team.discordInvite ? [{ label: m.team_discord_join(), url: team.discordInvite }] : []),
@@ -24,6 +27,9 @@
 </script>
 
 <div class="mt-6 flex max-w-xl flex-col gap-8">
+  {#if !team.role}
+    <AskToJoin {team} />
+  {/if}
   {#if empty}
     <EmptyState
       label={m.team_empty_label()}
@@ -64,6 +70,20 @@
                 <span class="sr-only">({m.opens_new_tab()})</span>
               </span>
             </a>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+  {#if members.data}
+    <section aria-labelledby="team-members">
+      <h2 id="team-members" class="cp-label">{m.team_members()}</h2>
+      <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-3">
+        <!-- Outside the team there is no id, and names can repeat. -->
+        {#each members.data as member, i (i)}
+          <li class="flex max-w-full items-center gap-2">
+            <Avatar name={member.displayName} size={26} />
+            <span class="text-md text-ink min-w-0 break-words">{member.displayName}</span>
           </li>
         {/each}
       </ul>

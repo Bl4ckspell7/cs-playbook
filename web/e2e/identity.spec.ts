@@ -13,7 +13,7 @@ test("an invite signs a new person up, once", async ({ page, adminApi, browser }
   const code = await createInvite(adminApi);
   const name = uniqueName("kim");
 
-  await page.goto(`/join/${code}`);
+  await page.goto(`/join#${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're invited");
   await expectAccessible(page);
   await devSignIn(page, name);
@@ -31,7 +31,7 @@ test("an invite signs a new person up, once", async ({ page, adminApi, browser }
 
   // The invite took one sign-up and is used up now.
   const other = await browser.newPage();
-  await other.goto(`/join/${code}`);
+  await other.goto(`/join#${code}`);
   await expect(other.getByRole("heading", { level: 1 })).toHaveText("Invite not valid");
   await other.close();
 });
@@ -77,7 +77,7 @@ test("without an account or invite, signing in says what is missing", async ({ p
 
 test("the sign-up form checks the username", async ({ page, adminApi, expectedFailures }) => {
   expectedFailures.push({ path: "/api/v1/sign-up", status: 409 });
-  await page.goto(`/join/${await createInvite(adminApi)}`);
+  await page.goto(`/join#${await createInvite(adminApi)}`);
   await devSignIn(page, uniqueName("eve"));
   await expect(page).toHaveURL("/sign-up");
   const username = page.getByLabel("Username", { exact: true });
@@ -97,10 +97,10 @@ test("the sign-up form checks the username", async ({ page, adminApi, expectedFa
 });
 
 test("a revoked invite stops working", async ({ page, adminApi, expectedFailures }) => {
-  expectedFailures.push({ path: "/api/v1/invites/", status: 404 });
+  expectedFailures.push({ path: "/api/v1/invites/check", status: 410 });
   const { code, id } = await newInvite(adminApi);
   expect((await adminApi.delete(`/api/v1/admin/invites/${id}`)).status()).toBe(204);
-  await page.goto(`/join/${code}`);
+  await page.goto(`/join#${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Invite not valid");
   await expectAccessible(page);
 });
@@ -162,7 +162,7 @@ test.describe("as the admin", () => {
     const field = dialog.getByLabel("Invite link", { exact: true });
     await expect(field).toBeFocused();
     const link = await field.inputValue();
-    expect(link).toMatch(/^http:\/\/127\.0\.0\.1:18080\/join\/[\w-]{22}$/);
+    expect(link).toMatch(/^http:\/\/127\.0\.0\.1:18080\/join#[\w-]{22}$/);
     await dialog.getByRole("button", { name: "Copy link" }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
     await expectAccessible(page);
@@ -177,7 +177,8 @@ test.describe("as the admin", () => {
     await expect(row).toContainText("Revoked");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 
-    const code = link.slice(link.lastIndexOf("/") + 1);
-    expect((await page.request.get(`/api/v1/invites/${code}`)).status()).toBe(404);
+    const code = link.slice(link.lastIndexOf("#") + 1);
+    const check = await page.request.post("/api/v1/invites/check", { data: { code } });
+    expect(check.status()).toBe(410);
   });
 });

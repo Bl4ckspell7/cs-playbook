@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import {
   type APIRequestContext,
+  type BrowserContext,
   type ConsoleMessage,
   expect,
   type Page,
@@ -34,8 +35,28 @@ function expectedNoise(msg: ConsoleMessage, failures: readonly ExpectedFailure[]
   );
 }
 
+// Collects what a context's pages complain about, for expecting none at the end.
+function watch(context: BrowserContext, failures: readonly ExpectedFailure[]): string[] {
+  const problems: string[] = [];
+  context.on("console", (msg) => {
+    if ((msg.type() === "error" || msg.type() === "warning") && !expectedNoise(msg, failures)) {
+      problems.push(`${msg.type()}: ${msg.text()} (${msg.location().url})`);
+    }
+  });
+  context.on("weberror", (error) => {
+    problems.push(`uncaught: ${error.error().message}`);
+  });
+  return problems;
+}
+
+function expectQuiet(problems: readonly string[]): void {
+  expect(problems, "console errors, warnings or uncaught exceptions").toEqual([]);
+}
+
 export const test = base.extend<{
   consoleGuard: undefined;
+  // A second person's browser, watched like the first one's.
+  otherPage: Page;
   expectedFailures: ExpectedFailure[];
   adminApi: APIRequestContext;
 }>({
@@ -53,23 +74,19 @@ export const test = base.extend<{
   // Chromium reports CSP violations as console errors, so this is the CSP check too.
   consoleGuard: [
     async ({ context, expectedFailures }, use) => {
-      const problems: string[] = [];
-      context.on("console", (msg) => {
-        if (
-          (msg.type() === "error" || msg.type() === "warning") &&
-          !expectedNoise(msg, expectedFailures)
-        ) {
-          problems.push(`${msg.type()}: ${msg.text()} (${msg.location().url})`);
-        }
-      });
-      context.on("weberror", (error) => {
-        problems.push(`uncaught: ${error.error().message}`);
-      });
+      const problems = watch(context, expectedFailures);
       await use(undefined);
-      expect(problems, "console errors, warnings or uncaught exceptions").toEqual([]);
+      expectQuiet(problems);
     },
     { auto: true },
   ],
+  otherPage: async ({ browser, contextOptions, baseURL, expectedFailures }, use) => {
+    const context = await browser.newContext({ ...contextOptions, baseURL });
+    const problems = watch(context, expectedFailures);
+    await use(await context.newPage());
+    await context.close();
+    expectQuiet(problems);
+  },
 });
 
 // For a check of one frame's own behaviour: the other projects skip it.

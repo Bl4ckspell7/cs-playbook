@@ -1,12 +1,10 @@
 <script lang="ts">
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { tick } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { signInHref } from "#lib/api/auth.js";
   import { meQuery } from "#lib/api/queries.js";
   import {
-    type CreatedInvite,
     createInvite,
     type Invite,
     invitesQuery,
@@ -14,25 +12,20 @@
     revokeInvite,
   } from "#lib/features/identity/api.js";
   import {
-    type InviteLifetime,
-    inviteLifetimes,
-    inviteNoteMax,
+    type InviteChoice,
     inviteUseChoices,
     shortDate,
   } from "#lib/features/identity/invites.js";
+  import InviteDialog from "#lib/features/identity/InviteDialog.svelte";
   import Notice from "#lib/features/identity/Notice.svelte";
+  import { lifetimeOptions } from "#lib/features/identity/wording.js";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import Breadcrumb from "#lib/ui/Breadcrumb.svelte";
   import Button from "#lib/ui/Button.svelte";
   import ConfirmDialog from "#lib/ui/ConfirmDialog.svelte";
-  import CopyButton from "#lib/ui/CopyButton.svelte";
-  import Dialog from "#lib/ui/Dialog.svelte";
   import EmptyState from "#lib/ui/EmptyState.svelte";
-  import Segmented from "#lib/ui/Segmented.svelte";
-  import Select from "#lib/ui/Select.svelte";
   import Skeleton from "#lib/ui/Skeleton.svelte";
-  import TextField from "#lib/ui/TextField.svelte";
   import { toasts } from "#lib/ui/toast.svelte.js";
 
   const me = meQuery();
@@ -54,15 +47,6 @@
     expired: () => m.invite_status_expired(),
     revoked: () => m.invite_status_revoked(),
   };
-  const lifetimeText: Record<InviteLifetime, () => string> = {
-    1: () => m.invites_days_1(),
-    7: () => m.invites_days_7(),
-    30: () => m.invites_days_30(),
-  };
-  const lifetimeOptions = inviteLifetimes.map((d) => ({
-    value: String(d),
-    label: lifetimeText[d](),
-  }));
   const useOptions = inviteUseChoices.map((n) => ({ value: String(n), label: String(n) }));
 
   function nameOf(invite: Invite): string {
@@ -84,52 +68,14 @@
       .join(" · ");
   }
 
-  // Creating: the form, then the link, shown once.
-  let createOpen = $state(false);
-  let created = $state<CreatedInvite>();
-  let note = $state("");
-  let days = $state("7");
-  let uses = $state("1");
-  let noteError = $state<string>();
-  let createError = $state<string>();
-  let creating = $state(false);
-
-  // Each opening starts over. Not on closing: the dialog still shows while it fades out.
-  function setCreateOpen(open: boolean): void {
-    if (open) {
-      created = undefined;
-      note = "";
-      days = "7";
-      uses = "1";
-      noteError = undefined;
-      createError = undefined;
-    }
-    createOpen = open;
-  }
-
-  async function create(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    noteError = [...note.trim()].length > inviteNoteMax ? m.invites_note_length() : undefined;
-    if (noteError) {
-      return;
-    }
-    creating = true;
-    createError = undefined;
-    try {
-      created = await createInvite({
-        note: note.trim() || undefined,
-        expiresInDays: Number(days),
-        maxUses: Number(uses),
-      });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.invites });
-      // The form is gone: put focus on the link, which is what to read and copy now.
-      await tick();
-      document.querySelector<HTMLInputElement>("#invite-created input")?.focus();
-    } catch {
-      createError = m.invites_create_failed();
-    } finally {
-      creating = false;
-    }
+  async function create(choice: InviteChoice): Promise<string> {
+    const created = await createInvite({
+      note: choice.note,
+      expiresInDays: Number(choice.lifetime),
+      maxUses: Number(choice.uses),
+    });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.invites });
+    return created.url;
   }
 
   // Revoking, after a confirmation.
@@ -179,60 +125,13 @@
     <h1 bind:this={heading} tabindex="-1" class="text-ink text-xl font-semibold outline-none">
       {m.admin_invites()}
     </h1>
-    <Dialog
-      bind:open={() => createOpen, setCreateOpen}
-      title={created ? m.invites_created_title() : m.invites_create()}
-      description={created ? m.invites_created_body() : undefined}
-    >
-      {#snippet trigger(props)}
-        <Button {...props} variant="primary" icon="ui/plus">{m.invites_create()}</Button>
-      {/snippet}
-      {#if created}
-        <div id="invite-created" class="flex flex-col gap-3">
-          <TextField label={m.invites_link()} value={created.url} readonly />
-          <CopyButton text={created.url} label={m.invites_copy()} />
-        </div>
-      {:else}
-        <form id="invite-form" onsubmit={create} novalidate class="flex flex-col gap-4">
-          <TextField
-            label={m.invites_note()}
-            hint={m.invites_note_hint()}
-            error={noteError}
-            bind:value={note}
-            maxlength={200}
-          />
-          <div class="flex flex-col gap-1.5">
-            <span id="invite-days" class="text-ink text-base font-medium"
-              >{m.invites_valid_for()}</span
-            >
-            <Segmented bind:value={days} options={lifetimeOptions} labelledby="invite-days" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <span aria-hidden="true" class="text-ink text-base font-medium">{m.invites_uses()}</span
-            >
-            <Select
-              bind:value={uses}
-              options={useOptions}
-              label={m.invites_uses()}
-              class="self-start"
-            />
-          </div>
-          {#if createError}
-            <Notice>{createError}</Notice>
-          {/if}
-        </form>
-      {/if}
-      {#snippet footer()}
-        {#if created}
-          <Button variant="primary" onclick={() => (createOpen = false)}>{m.invites_done()}</Button>
-        {:else}
-          <Button onclick={() => (createOpen = false)}>{m.cancel()}</Button>
-          <Button type="submit" form="invite-form" variant="primary" disabled={creating}>
-            {m.invites_create()}
-          </Button>
-        {/if}
-      {/snippet}
-    </Dialog>
+    <InviteDialog
+      noteHint={m.invites_note_hint()}
+      lifetimes={lifetimeOptions()}
+      usesLabel={m.invites_uses()}
+      uses={useOptions}
+      {create}
+    />
   </div>
   <p class="text-md text-ink-muted mt-2 max-w-[72ch]">{m.invites_intro()}</p>
 

@@ -25,6 +25,7 @@
     slugRefusal,
     tagError,
   } from "./errors.js";
+  import HandOverTeam from "./HandOverTeam.svelte";
   import { canDelete } from "./roles.js";
   import { changeOf, follow, formOf, linksMax, type TeamForm, tidy } from "./rules.js";
 
@@ -294,5 +295,6 @@
 </section>
 
 {#if canDelete(team.role)}
+  <HandOverTeam {team} />
   <DeleteTeam {team} />
 {/if}

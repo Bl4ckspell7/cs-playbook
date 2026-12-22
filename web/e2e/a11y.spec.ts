@@ -7,8 +7,8 @@ const pages = [
   ["settings", "/settings"],
   ["sign-in", "/sign-in"],
   ["sign-in with a problem", "/sign-in?problem=expired"],
-  ["an invite that doesn't work", "/join/no-such-code"],
-  ["password sign-up with an invite that doesn't work", "/join/no-such-code/password"],
+  ["an invite that doesn't work", "/join#no-such-code"],
+  ["password sign-up with an invite that doesn't work", "/join/password#no-such-code"],
   ["password recovery", "/recover"],
   ["a reset link that doesn't work", "/reset"],
   ["not found", "/no-such-page"],
@@ -30,7 +30,7 @@ for (const locale of ["en-US", "de-DE"]) {
 
       for (const [name, path] of list) {
         test(`${name} passes axe in both themes`, async ({ page, expectedFailures }) => {
-          expectedFailures.push({ path: "/api/v1/invites/", status: 404 });
+          expectedFailures.push({ path: "/api/v1/invites/check", status: 410 });
           for (const colorScheme of ["dark", "light"] as const) {
             await page.emulateMedia({ colorScheme });
             // networkidle: the About block on settings fills in from the API.

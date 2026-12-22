@@ -7,6 +7,13 @@ export const inviteUseChoices = [1, 5, 10, 25, 50] as const;
 
 export const inviteNoteMax = 80;
 
+// What the dialog hands over: lifetime and uses are values of the options it was given.
+export interface InviteChoice {
+  note?: string | undefined;
+  lifetime: string;
+  uses: string;
+}
+
 // Why the sign-in page was opened with ?problem=…, from the server's callback.
 export const signInProblems = ["no-account", "invite", "expired", "failed"] as const;
 export type SignInProblem = (typeof signInProblems)[number];

@@ -40,7 +40,7 @@ test("signing up with Discord from an invite, then signing in with it", async ({
   adminApi,
 }) => {
   const robin = newDiscordUser();
-  await page.goto(`/join/${await createInvite(adminApi)}`);
+  await page.goto(`/join#${await createInvite(adminApi)}`);
   await continueWithDiscord(page, robin);
   await expect(page).toHaveURL("/sign-up");
   await expect(page.getByText("Signing up with Discord.")).toBeVisible();

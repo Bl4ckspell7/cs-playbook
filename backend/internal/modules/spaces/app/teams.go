@@ -86,28 +86,28 @@ func (s *Service) CreateTeam(ctx context.Context, a actor.Actor, in NewTeam) (Te
 // Team returns the team at an address, an old one included: a public team to anyone, a private one to
 // its members only.
 func (s *Service) Team(ctx context.Context, a actor.Actor, slug string) (Team, error) {
-	return find(ctx, s.store, a, slug, false)
+	t, err := find(ctx, s.store, a, slug, false)
+	if err == nil && a.SignedIn() && t.Role == policy.Nobody {
+		t.Requested, err = s.store.HasJoinRequest(ctx, t.Space, a.AccountID)
+	}
+	return t, err
 }
 
 // UpdateTeam changes a team's page and settings.
 func (s *Service) UpdateTeam(ctx context.Context, a actor.Actor, slug string, c TeamChange) (Team, error) {
-	if err := a.RequireSignIn(); err != nil {
-		return Team{}, err
-	}
 	var out Team
-	err := s.store.InTx(ctx, func(st Store) error {
-		t, err := find(ctx, st, a, slug, true)
-		if err != nil {
-			return err
-		}
-		if !policy.Can(t.Role, policy.Manage) {
-			return apperr.New(apperr.Forbidden, "Only the team's owner and admins can change its settings.")
-		}
+	err := s.manage(ctx, a, slug, "Only the team's owner and admins can change its settings.", func(st Store, t Team) error {
 		if err := clean(&c, t.Slug); err != nil {
 			return invalid(err)
 		}
 		if err := st.UpdateTeam(ctx, t.Space, c); err != nil {
 			return err
+		}
+		if c.Public != nil && !*c.Public {
+			// Whoever asked can't see the team any more, and so couldn't take the request back.
+			if err := st.DeleteJoinRequests(ctx, t.Space); err != nil {
+				return err
+			}
 		}
 		if c.Slug != nil && *c.Slug != t.Slug {
 			if err := st.MoveTeam(ctx, t.Space, *c.Slug, domain.OldSlugsMax, s.now()); err != nil {
@@ -115,6 +115,7 @@ func (s *Service) UpdateTeam(ctx context.Context, a actor.Actor, slug string, c 
 			}
 			t.Slug = *c.Slug
 		}
+		var err error
 		out, err = find(ctx, st, a, t.Slug, false)
 		return err
 	})

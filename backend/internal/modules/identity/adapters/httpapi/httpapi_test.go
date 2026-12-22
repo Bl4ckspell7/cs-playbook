@@ -190,7 +190,7 @@ func (s *site) bootstrap() string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	return link[strings.LastIndex(link, "/")+1:]
+	return link[strings.LastIndex(link, "#")+1:]
 }
 
 func TestSignUpSignInAndOut(t *testing.T) {
@@ -198,7 +198,7 @@ func TestSignUpSignInAndOut(t *testing.T) {
 	code := s.bootstrap()
 	b := s.browser()
 
-	check := b.do(http.MethodGet, "/api/v1/invites/"+code, nil)
+	check := b.do(http.MethodPost, "/api/v1/invites/check", apigen.InviteCode{Code: code})
 	expect(t, check, http.StatusOK)
 	if !decode[apigen.InviteCheck](t, check).GrantsAdmin {
 		t.Error("the bootstrap link doesn't grant admin")
@@ -289,10 +289,10 @@ func TestErrors(t *testing.T) {
 		rec := admin.do(http.MethodPost, "/api/v1/admin/invites", apigen.InviteRequest{ExpiresInDays: 7, MaxUses: uses})
 		expect(t, rec, http.StatusCreated)
 		u := decode[apigen.CreatedInvite](t, rec).Url
-		if !strings.HasPrefix(u, "https://cs.example.org/join/") {
+		if !strings.HasPrefix(u, "https://cs.example.org/join#") {
 			t.Fatalf("invite URL %q", u)
 		}
-		return u[strings.LastIndex(u, "/")+1:]
+		return u[strings.LastIndex(u, "#")+1:]
 	}
 
 	name := "kim"
@@ -304,7 +304,7 @@ func TestErrors(t *testing.T) {
 		{"an unknown method", s.browser().do(http.MethodPost, "/api/v1/sign-in/steam", apigen.SignInRequest{}), http.StatusNotFound},
 		{"a dev sign-in without a name", s.browser().do(http.MethodPost, "/api/v1/sign-in/dev", apigen.SignInRequest{}), http.StatusBadRequest},
 		{"an unknown invite", s.browser().do(http.MethodPost, "/api/v1/sign-in/dev", apigen.SignInRequest{Hint: &name, Invite: &name}), http.StatusGone},
-		{"checking an unknown invite", s.browser().do(http.MethodGet, "/api/v1/invites/nope", nil), http.StatusNotFound},
+		{"checking an unknown invite", s.browser().do(http.MethodPost, "/api/v1/invites/check", apigen.InviteCode{Code: "nope"}), http.StatusGone},
 		{"the sign-up form without a sign-in", s.browser().do(http.MethodGet, "/api/v1/sign-up", nil), http.StatusUnauthorized},
 		{"signing up without a sign-in", s.browser().do(http.MethodPost, "/api/v1/sign-up", apigen.SignUpRequest{Username: "x", DisplayName: "x"}), http.StatusUnauthorized},
 		{"a stale sign-in cookie", s.browser().do(http.MethodGet, "/api/v1/sign-up", nil, "Cookie", "__Host-csp_signin=gone"), http.StatusGone},
@@ -345,7 +345,7 @@ func TestInviteAdmin(t *testing.T) {
 	expect(t, admin.do(http.MethodPost, "/api/v1/admin/invites", apigen.InviteRequest{ExpiresInDays: 2, MaxUses: 1}), http.StatusBadRequest)
 
 	member := s.browser()
-	member.signUp("member", inv.Url[strings.LastIndex(inv.Url, "/")+1:])
+	member.signUp("member", inv.Url[strings.LastIndex(inv.Url, "#")+1:])
 	visitor := s.browser()
 	for who, tc := range map[string]struct {
 		b      *browser

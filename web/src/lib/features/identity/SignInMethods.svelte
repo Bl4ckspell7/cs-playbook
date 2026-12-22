@@ -121,11 +121,7 @@
       {/if}
     {/if}
     {#if password && invite !== undefined}
-      <Button
-        href="/join/{encodeURIComponent(invite)}/password"
-        variant={steam ? "outline" : "primary"}
-        class="w-full"
-      >
+      <Button href="/join/password#{invite}" variant={steam ? "outline" : "primary"} class="w-full">
         {m.sign_up_with_password()}
       </Button>
     {:else if password}

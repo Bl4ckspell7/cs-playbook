@@ -23,7 +23,7 @@
   import Skeleton from "#lib/ui/Skeleton.svelte";
   import TextField from "#lib/ui/TextField.svelte";
 
-  const code = $derived(page.params.code ?? "");
+  const code = $derived(page.url.hash.slice(1));
   const invite = inviteQuery(() => code);
   const me = meQuery();
   const queryClient = useQueryClient();
@@ -70,7 +70,8 @@
     }
     busy = true;
     try {
-      created = await createAccount(code, {
+      created = await createAccount({
+        invite: code,
         username,
         displayName: displayName.trim(),
         password,

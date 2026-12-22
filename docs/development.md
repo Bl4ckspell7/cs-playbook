@@ -78,9 +78,9 @@ The Go server sends the app's page with a content security policy. It allows the
 
 ## Accounts and sign-in
 
-Sign-up is by invite only. `cs-playbook bootstrap` prints a link, valid once for an hour, that makes the first admin; admins then create invites on `/admin/invites`. Each invite link is shown once: only its SHA-256 is stored, as for sessions.
+Sign-up is by invite only. `cs-playbook bootstrap` prints a link, valid once for an hour, that makes the first admin; admins then create invites on `/admin/invites`. Each invite link is shown once: only its SHA-256 is stored, as for sessions. The code sits in the link's fragment (`/join#…`) and travels in request bodies, so no access log keeps it.
 
-**Passwords** work on every instance: `POST /api/v1/session` signs in, and an invite link offers "Sign up with a password" (`POST /api/v1/invites/{code}/accounts`).
+**Passwords** work on every instance: `POST /api/v1/session` signs in, and an invite link offers "Sign up with a password" (`POST /api/v1/accounts`).
 
 - **Rules:** 12 to 256 characters of the NFKC form, no composition rules; not one of the most used passwords (the bundled list in `adapters/commonpw`, which `make common-passwords` downloads again), and without the username or the app's name. Hashed with argon2id at OWASP's parameters, at most 4 hashes at a time; a hash made with older parameters is replaced at the next sign-in.
 - **Wrong answers** never tell whether a username exists: an unknown username, an account without a password and a wrong password get the same 401, each after one hash.
@@ -113,6 +113,11 @@ All content belongs to a space: an account's personal space or a team. The `spac
 - **Personal spaces:** every account has one from the moment it exists. `spaces` listens to `identity.account_created` with a `Within` subscriber, so the space is made in the sign-up's transaction, and a sign-up whose space can't be made doesn't happen.
 - **Roles:** owner, admin, editor and viewer. `platform/policy` holds the table of what each may do, and every use case asks it, never the role itself: `policy.Can(role, policy.Edit)`. A new action or role fails the policy test until the table there decides about it.
 - **Access from another module:** `Access` in the `spaces` module's `app` package returns the actor's role in a space, to pass to `policy.Can`. Whoever may not view the space gets the same 404 as for one that doesn't exist, so nobody learns of a private team that way; someone who may view it but lacks the permission gets a 403.
+- **Members:** `policy.CanSetRole` and `policy.CanRemove` say who may change whom: the owner everyone else, admins only editors and viewers. The owner can't leave; `HandOver` makes another member the owner, within 10 minutes of signing in. Every change to a team's people locks the team's row first and reads the roles after that, so a team always has exactly one owner.
+- **Invites to a team** (`/teams/join#<code>`) let people join who have an account; they never create one. A new player needs two links: an instance invite for the account, then the team's. A team invite carries a role (viewer or editor) and, if wanted, an expiry and a number of uses. Its link is shown once and stored as SHA-256; the code sits in the fragment and travels in request bodies, so no access log keeps it. It ends when whoever made it may no longer invite, and it doesn't let in someone the team removed after it was made.
+- **Join requests:** a public team can let people ask. The owner or an admin accepts with a role, or declines. Joining by invite settles an open request, and turning the page private drops all of them.
+- **Who sees whom:** members see each other's usernames and roles. A public team's page shows everyone else the display names only, since people sign in with their username.
+- **Names from another module:** `People` in the `identity` module's `app` package returns the username and display name behind account ids. The asking module decides who gets to see them.
 - **Addresses:** a team's page is `/s/<slug>`. After a change its last 3 old addresses still lead to it and stay taken; older ones become free. The API accepts an old one everywhere and answers with the current one, which the web app then puts in the address bar.
 - **Links** on a team's page are written by its members: only `http` and `https`, shown with their host, and opened with `noopener noreferrer nofollow ugc`.
 - **Deleting a team** needs its owner and a sign-in within the last 10 minutes, as changing the ways to sign in does. It publishes `spaces.team_deleted`; a module that keeps content of spaces removes the team's there.

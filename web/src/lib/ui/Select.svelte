@@ -16,6 +16,8 @@
     // The accessible name; read together with the current value ("Map Mirage").
     label: string;
     disabled?: boolean;
+    // `sans` for names, which capitals would change.
+    text?: keyof typeof menuItemText;
     onValueChange?: (value: T) => void;
     class?: ClassValue;
   }
@@ -25,6 +27,7 @@
     options,
     label,
     disabled,
+    text = "mono",
     onValueChange,
     class: className,
   }: Props = $props();
@@ -45,7 +48,7 @@
 <Select.Root type="single" {value} onValueChange={select} items={[...options]} {disabled}>
   <!-- Handoff 05: looks like an outline button with a mono value and a chevron. -->
   <Select.Trigger aria-labelledby="{id}-label {id}-value" class={[selectTriggerClass, className]}>
-    <span id="{id}-value" class="tracking-label font-mono text-xs uppercase">{current}</span>
+    <span id="{id}-value" class={["min-w-0 break-words", menuItemText[text]]}>{current}</span>
     <Icon name="ui/chev" size={16} />
   </Select.Trigger>
   <Select.Portal>
@@ -64,7 +67,7 @@
             class={[menuItemClass, "text-ink"]}
           >
             {#snippet children({ selected })}
-              <span class={["flex-1", menuItemText.mono]}>{option.label}</span>
+              <span class={["min-w-0 flex-1 break-words", menuItemText[text]]}>{option.label}</span>
               {#if selected}
                 <Icon name="ui/check" size={16} />
               {/if}

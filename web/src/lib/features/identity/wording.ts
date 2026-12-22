@@ -1,5 +1,6 @@
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
+import { type InviteLifetime, inviteLifetimes } from "./invites.js";
 import type { PasswordProblem, Wait } from "./password.js";
 
 const passwordTexts: Record<PasswordProblem, () => string> = {
@@ -20,4 +21,15 @@ export function waitText(wait: Wait): string {
   }
   const time = new Intl.DateTimeFormat(getLocale(), { timeStyle: "short" }).format(wait.at);
   return m.too_many_until({ time });
+}
+
+const lifetimes: Record<InviteLifetime, () => string> = {
+  1: () => m.invites_days_1(),
+  7: () => m.invites_days_7(),
+  30: () => m.invites_days_30(),
+};
+
+// The days an invite can last, for the dialog.
+export function lifetimeOptions(): { value: string; label: string }[] {
+  return inviteLifetimes.map((days) => ({ value: String(days), label: lifetimes[days]() }));
 }
