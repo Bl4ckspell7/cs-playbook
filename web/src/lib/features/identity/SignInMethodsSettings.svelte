@@ -13,10 +13,12 @@
   import { linkSignInMethod, queryKeys, signInMethodsQuery, unlinkSignInMethod } from "./api.js";
   import { shortDate } from "./invites.js";
   import {
+    hasOtherWay,
     isLinkable,
     type LinkProblem,
     linkableMethods,
     linkProblem,
+    loginLabel,
     methodName,
     methodRefusal,
     recentDeadline,
@@ -41,14 +43,13 @@
       !staleSession &&
       now < recentDeadline(methods.dataUpdatedAt, methods.data.recentFor),
   );
-  const total = $derived(
-    methods.data ? methods.data.logins.length + (methods.data.password ? 1 : 0) : 0,
-  );
+  const offered = $derived(meta.data?.signInMethods ?? []);
+  const removable = (provider: string): boolean =>
+    methods.data !== undefined && hasOtherWay(methods.data, provider, offered);
   // The methods this instance offers to link that the account hasn't.
   const unlinked = $derived(
     linkableMethods.filter(
-      (p) =>
-        meta.data?.signInMethods.includes(p) && !methods.data?.logins.some((l) => l.provider === p),
+      (p) => offered.includes(p) && !methods.data?.logins.some((l) => l.provider === p),
     ),
   );
 
@@ -132,13 +133,13 @@
 {#if refusal}
   <div class="mt-3 max-w-xl"><Notice>{refusal}</Notice></div>
 {/if}
-{#if methods.isPending}
+{#if methods.isPending || meta.isPending}
   <div aria-busy="true" class="mt-3 flex max-w-xl flex-col gap-3">
     <span class="sr-only">{m.loading()}</span>
     <Skeleton class="h-11 w-full" />
     <Skeleton class="h-11 w-full" />
   </div>
-{:else if methods.isError}
+{:else if methods.isError || meta.isError}
   <div class="mt-3 max-w-xl"><Notice>{m.about_unavailable()}</Notice></div>
 {:else if methods.data}
   {#if !canChange}
@@ -161,17 +162,18 @@
         <div class="min-w-0 flex-1">
           <p class="text-md text-ink font-medium">{methodName(login.provider)}</p>
           <p class="text-ink-muted text-sm">
-            <span class="font-mono break-all">
-              {login.provider === "steam" ? `SteamID ${login.subject}` : login.subject}
-            </span>
+            <span class="font-mono break-all">{loginLabel(login)}</span>
             · {m.settings_linked_on({ date: shortDate(login.linkedAt, locale) })}
           </p>
-          {#if total === 1}
+          {#if !offered.includes(login.provider)}
+            <p class="text-ink-muted text-sm">{m.settings_method_off()}</p>
+          {/if}
+          {#if !removable(login.provider)}
             <p class="text-ink-muted text-sm">{m.settings_last_method()}</p>
           {/if}
         </div>
         <Button
-          disabled={busy || !canChange || total === 1}
+          disabled={busy || !canChange || !removable(login.provider)}
           onclick={() => askRemove(login.provider)}
         >
           {m.settings_remove({ method: methodName(login.provider) })}

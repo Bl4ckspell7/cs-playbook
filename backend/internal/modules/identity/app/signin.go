@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -37,7 +38,10 @@ func (s *Service) StartSignIn(ctx context.Context, in StartSignIn) (Started, err
 		return Started{}, apperr.New(apperr.NotFound, msgNoSuchMethod)
 	}
 	now := s.now()
-	f := Flow{Provider: in.Provider, ReturnTo: domain.ReturnPath(in.ReturnTo), ExpiresAt: now.Add(flowLifetime)}
+	f := Flow{
+		Provider: in.Provider, ReturnTo: domain.ReturnPath(in.ReturnTo),
+		Verifier: token.New(token.Long), ExpiresAt: now.Add(flowLifetime),
+	}
 	if in.Invite != "" {
 		inv, err := s.store.InviteByCode(ctx, token.Hash(in.Invite))
 		if errors.Is(err, ErrNotFound) || err == nil && inv.Status(now) != domain.InviteActive {
@@ -50,7 +54,9 @@ func (s *Service) StartSignIn(ctx context.Context, in StartSignIn) (Started, err
 	}
 
 	state := token.New(token.Long)
-	target, err := p.Start(ctx, StartInput{State: state, Callback: s.callback(p.Name()), Hint: in.Hint})
+	target, err := p.Start(ctx, StartInput{
+		State: state, Verifier: f.Verifier, Callback: s.callback(p.Name()), Hint: in.Hint,
+	})
 	if err != nil {
 		return Started{}, fmt.Errorf("identity: start %s sign-in: %w", p.Name(), err)
 	}
@@ -132,7 +138,9 @@ func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Comple
 		return Completed{Outcome: Failed, Link: link, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
 	}
 
-	ext, err := p.Verify(ctx, VerifyInput{State: state, Callback: s.callback(p.Name()), Query: in.Query})
+	ext, err := p.Verify(ctx, VerifyInput{
+		State: state, Verifier: f.Verifier, Callback: s.callback(p.Name()), Query: in.Query,
+	})
 	if err == nil && ext.Subject == "" {
 		err = errors.New("no subject")
 	}
@@ -140,8 +148,9 @@ func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Comple
 		s.logger.WarnContext(ctx, "sign-in answer rejected", "provider", p.Name(), "err", err)
 		return Completed{Outcome: Failed, Link: link, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
 	}
+	ext.Handle = domain.SuggestDisplayName(ext.Handle) // no hidden characters, and not too long to show
 	if link {
-		return s.completeLink(ctx, f, state, ext.Subject, now, in.OldSession)
+		return s.completeLink(ctx, f, state, ext, now, in.OldSession)
 	}
 	if ext.Name == "" && f.InviteID != nil {
 		ext.Name = s.findName(ctx, p, ext.Subject)
@@ -160,7 +169,7 @@ func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Comple
 		acct, err := st.AccountByLogin(ctx, p.Name(), ext.Subject)
 		switch {
 		case err == nil:
-			if err := st.TouchLogin(ctx, p.Name(), ext.Subject, now); err != nil {
+			if err := st.TouchLogin(ctx, p.Name(), ext, now); err != nil {
 				return err
 			}
 			if err := st.DeleteFlow(ctx, f.ID); err != nil {
@@ -186,7 +195,7 @@ func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Comple
 		}
 		done.Outcome = NeedsSignUp
 		done.SignUpExpiresAt = now.Add(signUpLifetime)
-		return st.SetFlowIdentity(ctx, f.ID, ext.Subject, ext.Name, done.SignUpExpiresAt)
+		return st.SetFlowIdentity(ctx, f.ID, ext, done.SignUpExpiresAt)
 	})
 	if err != nil {
 		return Completed{}, err
@@ -212,7 +221,7 @@ func (s *Service) PendingSignUp(ctx context.Context, state string) (PendingSignU
 	}
 	return PendingSignUp{
 		Provider:    f.Provider,
-		Username:    domain.SuggestUsername(f.Name),
+		Username:    cmp.Or(domain.SuggestUsername(f.Handle), domain.SuggestUsername(f.Name)),
 		DisplayName: domain.SuggestDisplayName(f.Name),
 	}, nil
 }
@@ -257,7 +266,7 @@ func (s *Service) SignUp(ctx context.Context, in SignUp) (SignedUp, error) {
 		}
 		switch acct, err := st.AccountByLogin(ctx, f.Provider, f.Subject); {
 		case err == nil:
-			if err := st.TouchLogin(ctx, f.Provider, f.Subject, now); err != nil {
+			if err := st.TouchLogin(ctx, f.Provider, f.External, now); err != nil {
 				return err
 			}
 			if err := st.DeleteFlow(ctx, f.ID); err != nil {
@@ -285,7 +294,7 @@ func (s *Service) SignUp(ctx context.Context, in SignUp) (SignedUp, error) {
 		if err != nil {
 			return err
 		}
-		err = st.CreateLogin(ctx, f.Provider, f.Subject, acct.ID)
+		err = st.CreateLogin(ctx, f.Provider, f.External, acct.ID)
 		if errors.Is(err, ErrLoginTaken) {
 			// Another device signed this login up at the very same moment.
 			return apperr.New(apperr.Gone, "This sign-in belongs to an account already. Sign in instead.")

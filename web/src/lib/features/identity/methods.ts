@@ -1,10 +1,12 @@
 // The sign-in methods as the server names them, and what the settings make of them.
 
 import { ApiError } from "#lib/api/client.js";
+import type { components } from "#lib/api/schema.js";
 import { m } from "#lib/paraglide/messages.js";
 
 const names: Record<string, () => string> = {
   steam: () => m.method_steam(),
+  discord: () => m.method_discord(),
   dev: () => m.method_dev(),
   password: () => m.method_password(),
 };
@@ -14,8 +16,16 @@ export function methodName(method: string): string {
   return names[method]?.() ?? method;
 }
 
-// The methods the settings offer to link: those that need nothing typed in.
-export const linkableMethods = ["steam"] as const;
+// Who a login is at its provider: their @name there, or else the id.
+export function loginLabel(login: components["schemas"]["Login"]): string {
+  if (login.handle) {
+    return `@${login.handle}`;
+  }
+  return login.provider === "steam" ? `SteamID ${login.subject}` : login.subject;
+}
+
+// The methods the settings offer to link, if the instance has them: those that need nothing typed in.
+export const linkableMethods = ["steam", "discord"] as const;
 
 // Why linking came back to the settings with ?problem=…, from the server's callback.
 export const linkProblems = ["taken", "has-provider", "expired", "failed"] as const;
@@ -23,6 +33,19 @@ export type LinkProblem = (typeof linkProblems)[number];
 
 export function linkProblem(raw: string | null): LinkProblem | undefined {
   return linkProblems.find((p) => p === raw);
+}
+
+// Whether the account can still sign in without its login at provider: with its password, or with
+// another login whose provider the instance offers.
+export function hasOtherWay(
+  account: components["schemas"]["SignInMethods"],
+  provider: string,
+  offered: readonly string[],
+): boolean {
+  return (
+    account.password ||
+    account.logins.some((l) => l.provider !== provider && offered.includes(l.provider))
+  );
 }
 
 // Until when, on this browser's clock, the session may change its methods: the server's seconds

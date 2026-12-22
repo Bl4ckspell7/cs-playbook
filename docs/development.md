@@ -91,11 +91,20 @@ Sign-up is by invite only. `cs-playbook bootstrap` prints a link, valid once for
 A sign-in with a provider starts with `POST /api/v1/sign-in/{provider}`, which sets a sign-in cookie and answers with where to send the browser. The provider sends it back to `/auth/{provider}/callback`, which signs in a known login and returns to the page it started from, sends a new person with a valid invite to `/sign-up`, or shows `/sign-in?problem=…`. Each provider implements `LoginProvider` in the identity module's `app` package.
 
 - **Steam** is on in every build: OpenID 2.0 against `steamcommunity.com`, which needs no key. The adapter (`adapters/steam`) checks every field of the answer that OpenID 2.0 §11 asks for, then has Steam confirm its signature (`check_authentication`). The browser's state rides in the signed `return_to` and its flow is used once, so a replayed answer finds nothing; a nonce older than 5 minutes is refused too. `CSP_STEAM_API_KEY` only fills in the Steam name on the sign-up form, through the Web API; without it the form starts empty. The key travels in a query string, so the adapter's errors never quote the URL.
-- **Linking:** settings list an account's ways to sign in (`GET /api/v1/me/sign-in-methods`). Linking (`POST …/{provider}`) runs a sign-in flow whose callback adds the login to the account and returns to `/settings?linked=…` or `?problem=…`; a link flow's state starts with `link.`, so even an answer whose flow is gone returns there. Removing is `DELETE …/{provider}`, which also ends every other session of the account, so whoever signed in with that method is out. Both need a sign-in within the last 10 minutes (403, code `sign-in-again`), so a stolen session can't add a way in or take one away; the API says how many seconds are left (`recentFor`), which the page counts down on its own clock, and settings then offer "Sign in again" (`/sign-in?again=1`). An account keeps at least one way to sign in, its password included (409, code `last-method`), and has one login per provider.
-- **Dev sign-in:** `make dev-serve` and the end-to-end tests build with `-tags devlogin`, which adds a provider that signs in as whatever name is typed. With `CSP_DEV_FAKE_STEAM=true` (the end-to-end tests set it), that build also points Steam at a fake one on `/auth/fake-steam/`, which signs in any SteamID through the real adapter's checks; `make dev` keeps real Steam. Nothing else imports either, so a release binary doesn't contain them and refuses `CSP_DEV_FAKE_STEAM`; the server warns at start when they are on.
+- **Discord** is on when the instance has a Discord application (below): OAuth 2's authorization code grant with PKCE, scope `identify`, through `golang.org/x/oauth2`. The flow keeps the PKCE verifier until Discord has answered. The access token answers one question, who it belongs to, and is neither stored nor revoked: revoking it would take the person's permission back, and Discord would ask for it again at every sign-in. Each login keeps the `@username` of the last sign-in, which settings show.
+- **Linking:** settings list an account's ways to sign in (`GET /api/v1/me/sign-in-methods`). Linking (`POST …/{provider}`) runs a sign-in flow whose callback adds the login to the account and returns to `/settings?linked=…` or `?problem=…`; a link flow's state starts with `link.`, so even an answer whose flow is gone returns there. Removing is `DELETE …/{provider}`, which also ends every other session of the account, so whoever signed in with that method is out. Both need a sign-in within the last 10 minutes (403, code `sign-in-again`), so a stolen session can't add a way in or take one away; the API says how many seconds are left (`recentFor`), which the page counts down on its own clock, and settings then offer "Sign in again" (`/sign-in?again=1`). An account keeps at least one way to sign in that works: its password, or a login whose provider the instance offers (409, code `last-method`). It has one login per provider.
+- **Dev sign-in:** `make dev-serve` and the end-to-end tests build with `-tags devlogin`, which adds a provider that signs in as whatever name is typed. With `CSP_DEV_FAKE_PROVIDERS=true` (the end-to-end tests set it), that build also points Steam and Discord at fakes on `/auth/fake-steam/` and `/auth/fake-discord/`, which sign in anyone through the real adapters' checks; `make dev` keeps the real ones. Nothing else imports any of them, so a release binary doesn't contain them and refuses `CSP_DEV_FAKE_PROVIDERS`; the server warns at start when they are on.
 - **Cookies:** over HTTPS `__Host-csp_session` and `__Host-csp_signin` (Secure, HttpOnly, SameSite=Lax). Over plain HTTP, which is only for development, they lose Secure and the prefix (`csp_session`), and the server warns at start.
 - **Cross-site requests:** a browser's POST, PUT, PATCH or DELETE from another site gets a 403 (Go's `CrossOriginProtection`), so no other site can act with a visitor's session.
 - **Sessions** last 30 days from their last use and live in Postgres; signing out deletes the row.
+
+### A Discord application
+
+Each instance needs its own, also for trying Discord sign-in with `make dev`:
+
+1. On https://discord.com/developers/applications, create an application and open its OAuth2 page.
+2. Add the redirect `<public URL>/auth/discord/callback`, for `make dev` `http://localhost:5173/auth/discord/callback`. It has to match exactly.
+3. Set `CSP_DISCORD_CLIENT_ID` to the client ID, and save the client secret to a file that `CSP_DISCORD_CLIENT_SECRET_FILE` names.
 
 ## Configuration
 
@@ -110,7 +119,8 @@ All settings are `CSP_*` environment variables; an unknown one is an error. Secr
 | `CSP_PUBLIC_URL` | required by `serve`, `bootstrap` and `reset-password` | where people open the app, e.g. `https://cs.example.org`: links, cookies, and HSTS over HTTPS |
 | `CSP_TRUSTED_PROXIES` | none | comma-separated addresses and networks (`10.89.0.0/24`) of reverse proxies whose `X-Forwarded-For` names the client |
 | `CSP_STEAM_API_KEY` | none | Steam Web API key (secret), for the Steam name on the sign-up form |
-| `CSP_DEV_FAKE_STEAM` | `false` | development builds only: Steam sign-in goes to a fake Steam |
+| `CSP_DISCORD_CLIENT_ID`, `CSP_DISCORD_CLIENT_SECRET` | none | the instance's Discord application (the second is secret): both, or no Discord sign-in |
+| `CSP_DEV_FAKE_PROVIDERS` | `false` | development builds only: Steam and Discord sign-in go to fakes |
 
 `serve` and `worker` refuse to start while migrations are pending; run `cs-playbook migrate up` first.
 
@@ -126,7 +136,7 @@ Integration tests use [pgtest](../backend/internal/testutil/pgtest): one Postgre
 - **Every test fails** on a console error or warning, or an uncaught exception, which includes CSP violations. The exceptions are the 401 of `/api/v1/me` while signed out and the requests a test adds to `expectedFailures`.
 - **Accessibility:** `e2e/a11y.spec.ts` runs axe (WCAG 2.2 A and AA) on each page, in both themes and both languages.
 - **UI kit:** `e2e/ui.spec.ts` checks the components on `/_ui`: axe with each menu, sheet and dialog open, the 36, 40 and 44 px sizes per frame, and the copy button, toasts, sheets and bottom sheet at work.
-- **Accounts:** `e2e/identity.spec.ts` signs people up through invites, signs them out and in again, and has the admin create, copy and revoke an invite. `e2e/password.spec.ts` covers password sign-up and sign-in, the slowdown, recovery codes and a reset link from `cs-playbook reset-password`. `e2e/steam.spec.ts` signs up and in with the fake Steam, and links and removes it in settings.
+- **Accounts:** `e2e/identity.spec.ts` signs people up through invites, signs them out and in again, and has the admin create, copy and revoke an invite. `e2e/password.spec.ts` covers password sign-up and sign-in, the slowdown, recovery codes and a reset link from `cs-playbook reset-password`. `e2e/steam.spec.ts` and `e2e/discord.spec.ts` sign up and in with the fake Steam and Discord, and link and remove them in settings.
 - **Options:**
   - `E2E_ARGS` passes options to Playwright, e.g. `make e2e E2E_ARGS="--project=phone -g theme"`.
   - `E2E_CPUS=0-5` keeps the browsers on those CPUs.

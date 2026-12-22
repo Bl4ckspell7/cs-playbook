@@ -3,11 +3,13 @@ package httpapi_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/discord/discordfake"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 )
@@ -63,7 +65,8 @@ func TestLinkAndUnlink(t *testing.T) {
 	if ck := cookie(cb, "__Host-csp_signin"); ck == nil || ck.MaxAge >= 0 {
 		t.Errorf("the sign-in cookie isn't cleared: %v", ck)
 	}
-	if m := b.methods(); len(m.Logins) != 1 || m.Logins[0].Provider != "dev" || m.Logins[0].Subject != "boss dev" {
+	if m := b.methods(); len(m.Logins) != 1 || m.Logins[0].Provider != "dev" || m.Logins[0].Subject != "boss dev" ||
+		m.Logins[0].Handle != nil {
 		t.Errorf("methods after linking %+v", m)
 	}
 	wantProblem(t, b.do(http.MethodPost, "/api/v1/me/sign-in-methods/dev", apigen.LinkRequest{}), http.StatusConflict, app.CodeHasProvider)
@@ -79,6 +82,36 @@ func TestLinkAndUnlink(t *testing.T) {
 
 	expect(t, b.do(http.MethodDelete, "/api/v1/me/sign-in-methods/dev", nil), http.StatusNoContent)
 	expect(t, b.do(http.MethodDelete, "/api/v1/me/sign-in-methods/dev", nil), http.StatusNotFound)
+}
+
+func TestLinkingDiscordKeepsItsUsername(t *testing.T) {
+	s := newSite(t, "https://cs.example.org")
+	b := s.browser()
+	b.passwordSignUp(s.bootstrap(), "boss")
+
+	start := b.do(http.MethodPost, "/api/v1/me/sign-in-methods/discord", apigen.LinkRequest{})
+	expect(t, start, http.StatusOK)
+	consent, err := url.Parse(decode[apigen.SignInRedirect](t, start).Url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The consent page's form, with who to be.
+	form := url.Values{"id": {"80351110224678912"}, "username": {"robin.cs"}}
+	for _, k := range []string{"redirect_uri", "state", "code_challenge"} {
+		form.Set(k, consent.Query().Get(k))
+	}
+	answer := b.do(http.MethodGet, discordfake.Prefix+"/answer?"+form.Encode(), nil)
+	expect(t, answer, http.StatusSeeOther)
+	back, err := url.Parse(answer.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := b.do(http.MethodGet, back.RequestURI(), nil).Header().Get("Location"); loc != "/settings?linked=discord" {
+		t.Fatalf("Location %q", loc)
+	}
+	if m := b.methods(); len(m.Logins) != 1 || m.Logins[0].Handle == nil || *m.Logins[0].Handle != "robin.cs" {
+		t.Errorf("methods %+v", m)
+	}
 }
 
 func TestLinkProblems(t *testing.T) {

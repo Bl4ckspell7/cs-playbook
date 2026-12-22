@@ -27,9 +27,11 @@ type Store interface {
 	// AccountByUsername finds an account by its username, ignoring case.
 	AccountByUsername(ctx context.Context, username string) (Account, error)
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
-	// CreateLogin fails with ErrLoginTaken or ErrProviderTaken.
-	CreateLogin(ctx context.Context, provider, subject string, account uuid.UUID) error
-	TouchLogin(ctx context.Context, provider, subject string, now time.Time) error
+	// CreateLogin gives account the login of who at provider, with their handle. It fails with
+	// ErrLoginTaken or ErrProviderTaken.
+	CreateLogin(ctx context.Context, provider string, who External, account uuid.UUID) error
+	// TouchLogin records a sign-in and the handle who has now.
+	TouchLogin(ctx context.Context, provider string, who External, now time.Time) error
 	// LoginsOf returns the account's logins, sorted by provider.
 	LoginsOf(ctx context.Context, account uuid.UUID) ([]Login, error)
 	// DeleteLogin reports whether the account had a login of this provider.
@@ -90,7 +92,8 @@ type Store interface {
 	CreateFlow(ctx context.Context, stateHash []byte, f Flow, now time.Time) error
 	// FlowByState returns an unexpired flow; lock holds its row until the transaction ends.
 	FlowByState(ctx context.Context, stateHash []byte, now time.Time, lock bool) (Flow, error)
-	SetFlowIdentity(ctx context.Context, id uuid.UUID, subject, name string, expires time.Time) error
+	// SetFlowIdentity records who the provider vouched for, and drops the flow's verifier.
+	SetFlowIdentity(ctx context.Context, id uuid.UUID, who External, expires time.Time) error
 	DeleteFlow(ctx context.Context, id uuid.UUID) error
 
 	CreateInvite(ctx context.Context, codeHash []byte, i NewInvite, now time.Time) (uuid.UUID, error)
@@ -124,12 +127,14 @@ type CommonPasswords interface {
 // External is the person a login provider vouches for.
 type External struct {
 	Subject string // the provider's stable id for them
-	Name    string // their name there, to suggest a username and display name from
+	Name    string // their name there, to suggest a display name from (and a username without a Handle)
+	Handle  string // their unique @name there, if the provider has such, to suggest a username from
 }
 
 // StartInput is what a provider needs to send the browser off.
 type StartInput struct {
 	State    string   // ties the callback to this flow and this browser
+	Verifier string   // a secret of this flow that no URL carries, for PKCE; Verify gets it again
 	Callback *url.URL // where the provider sends the browser back, without a query
 	Hint     string   // what the person typed, for providers that take a name
 }
@@ -137,6 +142,7 @@ type StartInput struct {
 // VerifyInput is the provider's answer as it arrived at the callback.
 type VerifyInput struct {
 	State    string
+	Verifier string
 	Callback *url.URL
 	Query    url.Values
 }

@@ -47,7 +47,7 @@ func (f fake) Verify(_ context.Context, in app.VerifyInput) (app.External, error
 		wg.Done()
 		wg.Wait()
 	}
-	return app.External{Subject: in.Query.Get("subject"), Name: in.Query.Get("name")}, nil
+	return app.External{Subject: in.Query.Get("subject"), Name: in.Query.Get("name"), Handle: in.Query.Get("handle")}, nil
 }
 
 type harness struct {

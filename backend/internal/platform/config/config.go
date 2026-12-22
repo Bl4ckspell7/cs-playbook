@@ -29,8 +29,12 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// SteamAPIKey lets Steam sign-up suggest the Steam name; Steam sign-in works without it.
 	SteamAPIKey Secret
-	// DevFakeSteam points Steam sign-in at the fake Steam of development builds.
-	DevFakeSteam bool
+	// DiscordClientID and DiscordClientSecret are those of the instance's Discord application; both
+	// are empty when it has none, and then Discord sign-in is off.
+	DiscordClientID     string
+	DiscordClientSecret Secret
+	// DevFakeProviders points Steam and Discord sign-in at the fakes of development builds.
+	DevFakeProviders bool
 }
 
 const (
@@ -44,7 +48,9 @@ const (
 	envPublicURL   = "CSP_PUBLIC_URL"
 	envProxies     = "CSP_TRUSTED_PROXIES"
 	envSteamKey    = "CSP_STEAM_API_KEY"
-	envFakeSteam   = "CSP_DEV_FAKE_STEAM"
+	envDiscordID   = "CSP_DISCORD_CLIENT_ID"
+	envDiscordKey  = "CSP_DISCORD_CLIENT_SECRET"
+	envFakes       = "CSP_DEV_FAKE_PROVIDERS"
 )
 
 // The accepted values of CSP_LOG_FORMAT.
@@ -54,8 +60,8 @@ const (
 )
 
 var (
-	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies, envFakeSteam}
-	secretVars = []string{envDatabaseURL, envSteamKey}
+	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies, envDiscordID, envFakes}
+	secretVars = []string{envDatabaseURL, envSteamKey, envDiscordKey}
 )
 
 // Load reads the configuration from environ, in the KEY=value form of os.Environ.
@@ -104,9 +110,12 @@ func Load(environ []string) (Config, error) {
 	if cfg.SteamAPIKey, err = secret(env, envSteamKey); err != nil {
 		errs = append(errs, err)
 	}
-	if raw := env[envFakeSteam]; raw != "" {
-		if cfg.DevFakeSteam, err = strconv.ParseBool(raw); err != nil {
-			errs = append(errs, fmt.Errorf("%s must be true or false, not %q", envFakeSteam, raw))
+	if cfg.DiscordClientID, cfg.DiscordClientSecret, err = discordApp(env); err != nil {
+		errs = append(errs, err)
+	}
+	if raw := env[envFakes]; raw != "" {
+		if cfg.DevFakeProviders, err = strconv.ParseBool(raw); err != nil {
+			errs = append(errs, fmt.Errorf("%s must be true or false, not %q", envFakes, raw))
 		}
 	}
 
@@ -175,6 +184,23 @@ func parsePrefixes(raw string) ([]netip.Prefix, error) {
 		out = append(out, netip.PrefixFrom(ip, ip.BitLen()))
 	}
 	return out, nil
+}
+
+// discordApp reads the credentials of the instance's Discord application: both or neither.
+func discordApp(env map[string]string) (id string, clientSecret Secret, err error) {
+	id = env[envDiscordID]
+	if clientSecret, err = secret(env, envDiscordKey); err != nil {
+		return "", Secret{}, err
+	}
+	if (id == "") != clientSecret.Empty() {
+		return "", Secret{}, fmt.Errorf("set both %s and %s (or %s%s), or neither", envDiscordID, envDiscordKey, envDiscordKey, fileSuffix)
+	}
+	// The ID is public: it is in every sign-in's URL. If someone swaps the two, the secret must not end
+	// up there, nor in this error.
+	if strings.Trim(id, "0123456789") != "" {
+		return "", Secret{}, fmt.Errorf("%s must be the application's ID, which has only digits", envDiscordID)
+	}
+	return id, clientSecret, nil
 }
 
 func known(key string) bool {

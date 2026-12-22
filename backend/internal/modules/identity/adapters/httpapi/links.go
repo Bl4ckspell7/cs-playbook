@@ -18,9 +18,11 @@ func (h *Handlers) GetSignInMethods(ctx context.Context, _ apigen.GetSignInMetho
 		Password: m.Password, Logins: make([]apigen.Login, 0, len(m.Logins)), RecentFor: int(m.RecentFor.Seconds()),
 	}
 	for _, l := range m.Logins {
-		out.Logins = append(out.Logins, apigen.Login{
-			Provider: l.Provider, Subject: l.Subject, LinkedAt: l.LinkedAt, LastUsedAt: l.LastUsedAt,
-		})
+		login := apigen.Login{Provider: l.Provider, Subject: l.Subject, LinkedAt: l.LinkedAt, LastUsedAt: l.LastUsedAt}
+		if l.Handle != "" {
+			login.Handle = &l.Handle
+		}
+		out.Logins = append(out.Logins, login)
 	}
 	return out, nil
 }

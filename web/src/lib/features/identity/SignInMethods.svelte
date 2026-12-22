@@ -26,6 +26,7 @@
   const queryClient = useQueryClient();
   const methods = $derived(meta.data?.signInMethods ?? []);
   const steam = $derived(methods.includes("steam"));
+  const discord = $derived(methods.includes("discord"));
   const password = $derived(methods.includes("password"));
   const dev = $derived(methods.includes("dev"));
 
@@ -100,10 +101,17 @@
 {:else}
   <section aria-label={m.sign_in_methods()} class="flex flex-col gap-6">
     {#if steam}
-      <!-- Handoff 04: Steam is the one primary action; the others follow under "or". -->
-      <Button variant="primary" class="w-full" disabled={busy} onclick={() => start("steam")}>
-        {m.sign_in_steam()}
-      </Button>
+      <!-- Handoff 04: Steam is the one primary action. -->
+      <div class="flex flex-col gap-3">
+        <Button variant="primary" class="w-full" disabled={busy} onclick={() => start("steam")}>
+          {m.sign_in_steam()}
+        </Button>
+        {#if discord}
+          <Button class="w-full" disabled={busy} onclick={() => start("discord")}>
+            {m.sign_in_discord()}
+          </Button>
+        {/if}
+      </div>
       {#if password}
         <div class="text-ink-muted flex items-center gap-3 text-sm">
           <span aria-hidden="true" class="bg-line h-px flex-1"></span>

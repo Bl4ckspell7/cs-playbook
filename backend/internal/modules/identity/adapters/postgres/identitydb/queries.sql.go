@@ -307,7 +307,7 @@ func (q *Queries) ExtendSession(ctx context.Context, arg ExtendSessionParams) er
 }
 
 const flowByState = `-- name: FlowByState :one
-SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, verifier, subject, name, handle, expires_at
 FROM identity.login_flow
 WHERE state_hash = $1 AND expires_at > $2
 `
@@ -323,8 +323,10 @@ type FlowByStateRow struct {
 	ReturnTo      string
 	InviteID      *uuid.UUID
 	LinkAccountID *uuid.UUID
+	Verifier      *string
 	Subject       *string
 	Name          *string
+	Handle        *string
 	ExpiresAt     time.Time
 }
 
@@ -337,8 +339,10 @@ func (q *Queries) FlowByState(ctx context.Context, arg FlowByStateParams) (FlowB
 		&i.ReturnTo,
 		&i.InviteID,
 		&i.LinkAccountID,
+		&i.Verifier,
 		&i.Subject,
 		&i.Name,
+		&i.Handle,
 		&i.ExpiresAt,
 	)
 	return i, err
@@ -412,8 +416,9 @@ func (q *Queries) InsertAdmin(ctx context.Context, arg InsertAdminParams) error 
 }
 
 const insertFlow = `-- name: InsertFlow :exec
-INSERT INTO identity.login_flow (state_hash, provider, return_to, invite_id, link_account_id, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO identity.login_flow
+    (state_hash, provider, return_to, invite_id, link_account_id, verifier, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertFlowParams struct {
@@ -422,6 +427,7 @@ type InsertFlowParams struct {
 	ReturnTo      string
 	InviteID      *uuid.UUID
 	LinkAccountID *uuid.UUID
+	Verifier      *string
 	Now           time.Time
 	ExpiresAt     time.Time
 }
@@ -433,6 +439,7 @@ func (q *Queries) InsertFlow(ctx context.Context, arg InsertFlowParams) error {
 		arg.ReturnTo,
 		arg.InviteID,
 		arg.LinkAccountID,
+		arg.Verifier,
 		arg.Now,
 		arg.ExpiresAt,
 	)
@@ -471,18 +478,24 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (uui
 }
 
 const insertLogin = `-- name: InsertLogin :exec
-INSERT INTO identity.login (provider, subject, account_id)
-VALUES ($1, $2, $3)
+INSERT INTO identity.login (provider, subject, handle, account_id)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertLoginParams struct {
 	Provider  string
 	Subject   string
+	Handle    *string
 	AccountID uuid.UUID
 }
 
 func (q *Queries) InsertLogin(ctx context.Context, arg InsertLoginParams) error {
-	_, err := q.db.Exec(ctx, insertLogin, arg.Provider, arg.Subject, arg.AccountID)
+	_, err := q.db.Exec(ctx, insertLogin,
+		arg.Provider,
+		arg.Subject,
+		arg.Handle,
+		arg.AccountID,
+	)
 	return err
 }
 
@@ -695,7 +708,7 @@ func (q *Queries) LockBootstrap(ctx context.Context) error {
 }
 
 const lockFlowByState = `-- name: LockFlowByState :one
-SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, verifier, subject, name, handle, expires_at
 FROM identity.login_flow
 WHERE state_hash = $1 AND expires_at > $2
 FOR UPDATE
@@ -712,8 +725,10 @@ type LockFlowByStateRow struct {
 	ReturnTo      string
 	InviteID      *uuid.UUID
 	LinkAccountID *uuid.UUID
+	Verifier      *string
 	Subject       *string
 	Name          *string
+	Handle        *string
 	ExpiresAt     time.Time
 }
 
@@ -726,8 +741,10 @@ func (q *Queries) LockFlowByState(ctx context.Context, arg LockFlowByStateParams
 		&i.ReturnTo,
 		&i.InviteID,
 		&i.LinkAccountID,
+		&i.Verifier,
 		&i.Subject,
 		&i.Name,
+		&i.Handle,
 		&i.ExpiresAt,
 	)
 	return i, err
@@ -763,7 +780,7 @@ func (q *Queries) LockPasswordResetByToken(ctx context.Context, tokenHash []byte
 }
 
 const loginsOf = `-- name: LoginsOf :many
-SELECT provider, subject, created_at, last_used_at
+SELECT provider, subject, handle, created_at, last_used_at
 FROM identity.login
 WHERE account_id = $1
 ORDER BY provider
@@ -772,6 +789,7 @@ ORDER BY provider
 type LoginsOfRow struct {
 	Provider   string
 	Subject    string
+	Handle     *string
 	CreatedAt  time.Time
 	LastUsedAt time.Time
 }
@@ -788,6 +806,7 @@ func (q *Queries) LoginsOf(ctx context.Context, accountID uuid.UUID) ([]LoginsOf
 		if err := rows.Scan(
 			&i.Provider,
 			&i.Subject,
+			&i.Handle,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 		); err != nil {
@@ -942,21 +961,25 @@ func (q *Queries) SessionByToken(ctx context.Context, arg SessionByTokenParams) 
 }
 
 const setFlowIdentity = `-- name: SetFlowIdentity :exec
-UPDATE identity.login_flow SET subject = $1, name = $2, expires_at = $3
-WHERE id = $4
+UPDATE identity.login_flow
+SET subject = $1, name = $2, handle = $3, verifier = NULL, expires_at = $4
+WHERE id = $5
 `
 
 type SetFlowIdentityParams struct {
 	Subject   *string
 	Name      *string
+	Handle    *string
 	ExpiresAt time.Time
 	ID        uuid.UUID
 }
 
+// The provider has answered, so the verifier has served its purpose.
 func (q *Queries) SetFlowIdentity(ctx context.Context, arg SetFlowIdentityParams) error {
 	_, err := q.db.Exec(ctx, setFlowIdentity,
 		arg.Subject,
 		arg.Name,
+		arg.Handle,
 		arg.ExpiresAt,
 		arg.ID,
 	)
@@ -1004,18 +1027,24 @@ func (q *Queries) SweepThrottles(ctx context.Context, arg SweepThrottlesParams) 
 }
 
 const touchLogin = `-- name: TouchLogin :exec
-UPDATE identity.login SET last_used_at = $1
-WHERE provider = $2 AND subject = $3
+UPDATE identity.login SET last_used_at = $1, handle = $2
+WHERE provider = $3 AND subject = $4
 `
 
 type TouchLoginParams struct {
 	Now      time.Time
+	Handle   *string
 	Provider string
 	Subject  string
 }
 
 func (q *Queries) TouchLogin(ctx context.Context, arg TouchLoginParams) error {
-	_, err := q.db.Exec(ctx, touchLogin, arg.Now, arg.Provider, arg.Subject)
+	_, err := q.db.Exec(ctx, touchLogin,
+		arg.Now,
+		arg.Handle,
+		arg.Provider,
+		arg.Subject,
+	)
 	return err
 }
 

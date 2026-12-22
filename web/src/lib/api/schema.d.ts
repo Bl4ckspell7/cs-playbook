@@ -78,7 +78,8 @@ export interface paths {
         /**
          * Remove a sign-in method
          * @description Needs a sign-in within the last 10 minutes (403, code `sign-in-again`). The account's last
-         *     way to sign in stays (409, code `last-method`); a password counts as one. Every other session
+         *     way to sign in stays (409, code `last-method`): a password counts as one, a login whose
+         *     provider this instance doesn't offer (see `/meta`) does not. Every other session
          *     of the account ends, so whoever signed in with the removed method is out.
          */
         delete: operations["unlinkSignInMethod"];
@@ -365,6 +366,11 @@ export interface components {
             provider: string;
             /** @description The provider's id for the person, such as a SteamID64. */
             subject: string;
+            /**
+             * @description Their @name at the provider as of the last sign-in, such as a Discord username. Missing
+             *     for providers without one, such as Steam.
+             */
+            handle?: string;
             /** Format: date-time */
             linkedAt: string;
             /** Format: date-time */
