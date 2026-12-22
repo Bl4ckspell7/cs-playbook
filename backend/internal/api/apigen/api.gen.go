@@ -105,6 +105,22 @@ type InviteRequest struct {
 // InviteStatus defines model for InviteStatus.
 type InviteStatus string
 
+// LinkRequest defines model for LinkRequest.
+type LinkRequest struct {
+	// Hint A name the person typed, for methods that take one.
+	Hint *string `json:"hint,omitempty"`
+}
+
+// Login defines model for Login.
+type Login struct {
+	LastUsedAt time.Time `json:"lastUsedAt"`
+	LinkedAt   time.Time `json:"linkedAt"`
+	Provider   string    `json:"provider"`
+
+	// Subject The provider's id for the person, such as a SteamID64.
+	Subject string `json:"subject"`
+}
+
 // Meta defines model for Meta.
 type Meta struct {
 	BuiltAt *time.Time `json:"builtAt"`
@@ -177,7 +193,8 @@ type PendingSignUp struct {
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Names the rule that failed, for clients that word the message themselves:
-	// `password-short`, `password-long`, `password-has-name`, `password-common`.
+	// `password-short`, `password-long`, `password-has-name`, `password-common`,
+	// `sign-in-again`, `has-provider`, `last-method`.
 	Code *string `json:"code,omitempty"`
 
 	// Detail What went wrong in this case, written for the user.
@@ -207,6 +224,18 @@ type RecoveryRequest struct {
 	// Password The new password, under the sign-up rules.
 	Password string `json:"password"`
 	Username string `json:"username"`
+}
+
+// SignInMethods defines model for SignInMethods.
+type SignInMethods struct {
+	Logins []Login `json:"logins"`
+
+	// Password Whether the account has a password.
+	Password bool `json:"password"`
+
+	// RecentFor How many more seconds this session may link and remove methods; 0 when it has to sign
+	// in again first. Seconds, not a time, so a client with its clock off can count them down.
+	RecentFor int `json:"recentFor"`
 }
 
 // SignInRedirect defines model for SignInRedirect.
@@ -255,6 +284,9 @@ type CreateInviteJSONRequestBody = InviteRequest
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = PasswordSignUpRequest
 
+// LinkSignInMethodJSONRequestBody defines body for LinkSignInMethod for application/json ContentType.
+type LinkSignInMethodJSONRequestBody = LinkRequest
+
 // RecoverPasswordJSONRequestBody defines body for RecoverPassword for application/json ContentType.
 type RecoverPasswordJSONRequestBody = RecoveryRequest
 
@@ -293,6 +325,15 @@ type ServerInterface interface {
 	// GetMe The signed-in account
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetSignInMethods The account's sign-in methods
+	// (GET /me/sign-in-methods)
+	GetSignInMethods(w http.ResponseWriter, r *http.Request)
+	// UnlinkSignInMethod Remove a sign-in method
+	// (DELETE /me/sign-in-methods/{provider})
+	UnlinkSignInMethod(w http.ResponseWriter, r *http.Request, provider string)
+	// LinkSignInMethod Start linking a sign-in method
+	// (POST /me/sign-in-methods/{provider})
+	LinkSignInMethod(w http.ResponseWriter, r *http.Request, provider string)
 	// GetMeta Instance facts
 	// (GET /meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
@@ -442,6 +483,72 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSignInMethods operation middleware
+func (siw *ServerInterfaceWrapper) GetSignInMethods(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignInMethods(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkSignInMethod operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkSignInMethod(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkSignInMethod(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkSignInMethod operation middleware
+func (siw *ServerInterfaceWrapper) LinkSignInMethod(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkSignInMethod(w, r, provider)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -711,6 +818,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/meta", wrapper.GetMeta)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/sign-in-methods", wrapper.GetSignInMethods)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/sign-in-methods/{provider}", wrapper.UnlinkSignInMethod)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/sign-in-methods/{provider}", wrapper.LinkSignInMethod)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/session", wrapper.SignOut)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/session", wrapper.SignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/sign-in/{provider}", wrapper.StartSignIn)
@@ -1163,6 +1273,263 @@ type GetMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInMethodsRequestObject struct {
+}
+
+type GetSignInMethodsResponseObject interface {
+	VisitGetSignInMethodsResponse(w http.ResponseWriter) error
+}
+
+type GetSignInMethods200JSONResponse SignInMethods
+
+func (response GetSignInMethods200JSONResponse) VisitGetSignInMethodsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInMethods401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSignInMethods401ApplicationProblemPlusJSONResponse) VisitGetSignInMethodsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInMethodsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSignInMethodsdefaultApplicationProblemPlusJSONResponse) VisitGetSignInMethodsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSignInMethodRequestObject struct {
+	Provider string `json:"provider"`
+}
+
+type UnlinkSignInMethodResponseObject interface {
+	VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error
+}
+
+type UnlinkSignInMethod204Response struct {
+}
+
+func (response UnlinkSignInMethod204Response) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkSignInMethod401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UnlinkSignInMethod401ApplicationProblemPlusJSONResponse) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSignInMethod403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkSignInMethod403ApplicationProblemPlusJSONResponse) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSignInMethod404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkSignInMethod404ApplicationProblemPlusJSONResponse) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSignInMethod409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkSignInMethod409ApplicationProblemPlusJSONResponse) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkSignInMethoddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnlinkSignInMethoddefaultApplicationProblemPlusJSONResponse) VisitUnlinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethodRequestObject struct {
+	Provider string `json:"provider"`
+	Body     *LinkSignInMethodJSONRequestBody
+}
+
+type LinkSignInMethodResponseObject interface {
+	VisitLinkSignInMethodResponse(w http.ResponseWriter) error
+}
+
+type LinkSignInMethod200JSONResponse SignInRedirect
+
+func (response LinkSignInMethod200JSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethod400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response LinkSignInMethod400ApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethod401ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkSignInMethod401ApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethod403ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkSignInMethod403ApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethod404ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkSignInMethod404ApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethod409ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkSignInMethod409ApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkSignInMethoddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LinkSignInMethoddefaultApplicationProblemPlusJSONResponse) VisitLinkSignInMethodResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1893,6 +2260,15 @@ type StrictServerInterface interface {
 	// GetMe The signed-in account
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetSignInMethods The account's sign-in methods
+	// (GET /me/sign-in-methods)
+	GetSignInMethods(ctx context.Context, request GetSignInMethodsRequestObject) (GetSignInMethodsResponseObject, error)
+	// UnlinkSignInMethod Remove a sign-in method
+	// (DELETE /me/sign-in-methods/{provider})
+	UnlinkSignInMethod(ctx context.Context, request UnlinkSignInMethodRequestObject) (UnlinkSignInMethodResponseObject, error)
+	// LinkSignInMethod Start linking a sign-in method
+	// (POST /me/sign-in-methods/{provider})
+	LinkSignInMethod(ctx context.Context, request LinkSignInMethodRequestObject) (LinkSignInMethodResponseObject, error)
 	// GetMeta Instance facts
 	// (GET /meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
@@ -2121,6 +2497,89 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignInMethods operation middleware
+func (sh *strictHandler) GetSignInMethods(w http.ResponseWriter, r *http.Request) {
+	var request GetSignInMethodsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignInMethods(ctx, request.(GetSignInMethodsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignInMethods")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignInMethodsResponseObject); ok {
+		if err := validResponse.VisitGetSignInMethodsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkSignInMethod operation middleware
+func (sh *strictHandler) UnlinkSignInMethod(w http.ResponseWriter, r *http.Request, provider string) {
+	var request UnlinkSignInMethodRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkSignInMethod(ctx, request.(UnlinkSignInMethodRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkSignInMethod")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkSignInMethodResponseObject); ok {
+		if err := validResponse.VisitUnlinkSignInMethodResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkSignInMethod operation middleware
+func (sh *strictHandler) LinkSignInMethod(w http.ResponseWriter, r *http.Request, provider string) {
+	var request LinkSignInMethodRequestObject
+
+	request.Provider = provider
+
+	var body LinkSignInMethodJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkSignInMethod(ctx, request.(LinkSignInMethodRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkSignInMethod")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkSignInMethodResponseObject); ok {
+		if err := validResponse.VisitLinkSignInMethodResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2393,66 +2852,76 @@ func (sh *strictHandler) SignUp(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"jZtCXF4u/38A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

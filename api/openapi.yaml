@@ -53,6 +53,86 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /me/sign-in-methods:
+    get:
+      operationId: getSignInMethods
+      summary: The account's sign-in methods
+      tags: [identity]
+      responses:
+        "200":
+          description: Its password, if any, and its logins at providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInMethods"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/sign-in-methods/{provider}:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z]{1,20}$"
+    post:
+      operationId: linkSignInMethod
+      summary: Start linking a sign-in method
+      description: |
+        Needs a sign-in within the last 10 minutes, or it is refused with a 403 whose code is
+        `sign-in-again`. Sets the sign-in cookie and answers with where to send the browser. The
+        provider sends it back to `/auth/{provider}/callback`, which goes on to
+        `/settings?linked={provider}`, or to `/settings?problem=…` with `taken` (another account's),
+        `has-provider`, `expired` or `failed`.
+      tags: [identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkRequest"
+      responses:
+        "200":
+          description: Send the browser to `url`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInRedirect"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: unlinkSignInMethod
+      summary: Remove a sign-in method
+      description: |
+        Needs a sign-in within the last 10 minutes (403, code `sign-in-again`). The account's last
+        way to sign in stays (409, code `last-method`); a password counts as one. Every other session
+        of the account ends, so whoever signed in with the removed method is out.
+      tags: [identity]
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /session:
     post:
       operationId: signIn
@@ -457,7 +537,8 @@ components:
           type: string
           description: |
             Names the rule that failed, for clients that word the message themselves:
-            `password-short`, `password-long`, `password-has-name`, `password-common`.
+            `password-short`, `password-long`, `password-has-name`, `password-common`,
+            `sign-in-again`, `has-provider`, `last-method`.
         instance:
           type: string
           format: uri-reference
@@ -512,6 +593,45 @@ components:
           type: string
           maxLength: 64
           description: A name the person typed, for methods that take one.
+    LinkRequest:
+      type: object
+      properties:
+        hint:
+          type: string
+          maxLength: 64
+          description: A name the person typed, for methods that take one.
+    SignInMethods:
+      type: object
+      required: [password, logins, recentFor]
+      properties:
+        password:
+          type: boolean
+          description: Whether the account has a password.
+        logins:
+          type: array
+          items:
+            $ref: "#/components/schemas/Login"
+        recentFor:
+          type: integer
+          minimum: 0
+          description: |
+            How many more seconds this session may link and remove methods; 0 when it has to sign
+            in again first. Seconds, not a time, so a client with its clock off can count them down.
+    Login:
+      type: object
+      required: [provider, subject, linkedAt, lastUsedAt]
+      properties:
+        provider:
+          type: string
+        subject:
+          type: string
+          description: The provider's id for the person, such as a SteamID64.
+        linkedAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
     SignInRedirect:
       type: object
       required: [url]

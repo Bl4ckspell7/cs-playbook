@@ -38,6 +38,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's sign-in methods */
+        get: operations["getSignInMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/sign-in-methods/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start linking a sign-in method
+         * @description Needs a sign-in within the last 10 minutes, or it is refused with a 403 whose code is
+         *     `sign-in-again`. Sets the sign-in cookie and answers with where to send the browser. The
+         *     provider sends it back to `/auth/{provider}/callback`, which goes on to
+         *     `/settings?linked={provider}`, or to `/settings?problem=…` with `taken` (another account's),
+         *     `has-provider`, `expired` or `failed`.
+         */
+        post: operations["linkSignInMethod"];
+        /**
+         * Remove a sign-in method
+         * @description Needs a sign-in within the last 10 minutes (403, code `sign-in-again`). The account's last
+         *     way to sign in stays (409, code `last-method`); a password counts as one. Every other session
+         *     of the account ends, so whoever signed in with the removed method is out.
+         */
+        delete: operations["unlinkSignInMethod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -261,7 +310,8 @@ export interface components {
             detail?: string;
             /**
              * @description Names the rule that failed, for clients that word the message themselves:
-             *     `password-short`, `password-long`, `password-has-name`, `password-common`.
+             *     `password-short`, `password-long`, `password-has-name`, `password-common`,
+             *     `sign-in-again`, `has-provider`, `last-method`.
              */
             code?: string;
             /** Format: uri-reference */
@@ -296,6 +346,29 @@ export interface components {
             invite?: string;
             /** @description A name the person typed, for methods that take one. */
             hint?: string;
+        };
+        LinkRequest: {
+            /** @description A name the person typed, for methods that take one. */
+            hint?: string;
+        };
+        SignInMethods: {
+            /** @description Whether the account has a password. */
+            password: boolean;
+            logins: components["schemas"]["Login"][];
+            /**
+             * @description How many more seconds this session may link and remove methods; 0 when it has to sign
+             *     in again first. Seconds, not a time, so a client with its clock off can count them down.
+             */
+            recentFor: number;
+        };
+        Login: {
+            provider: string;
+            /** @description The provider's id for the person, such as a SteamID64. */
+            subject: string;
+            /** Format: date-time */
+            linkedAt: string;
+            /** Format: date-time */
+            lastUsedAt: string;
         };
         SignInRedirect: {
             /** Format: uri-reference */
@@ -476,6 +549,85 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSignInMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its password, if any, and its logins at providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethods"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    linkSignInMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Send the browser to `url`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInRedirect"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlinkSignInMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

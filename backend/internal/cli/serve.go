@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -45,11 +46,11 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 		return err
 	}
 
-	svc, err := newIdentity(rt)
+	svc, si, err := newIdentity(rt)
 	if err != nil {
 		return err
 	}
-	warnAboutSignIn(rt)
+	warnAboutSignIn(rt, svc.Methods())
 	secure := rt.cfg.PublicURL.Secure()
 	identity := httpapi.New(svc, httpapi.NewCookies(secure), rt.logger)
 	apiHandler, err := api.NewHandler(api.Deps{Logger: rt.logger, Build: build, Identity: identity})
@@ -60,6 +61,9 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 	httpx.RegisterHealth(mux, rt.pool, rt.logger)
 	mux.Handle("/api/", apiHandler)
 	mux.HandleFunc(httpapi.CallbackPattern, identity.Callback)
+	if si.mount != nil {
+		si.mount(mux)
+	}
 	if files, ok := web.Files(); ok {
 		ui, err := webui.New(files)
 		if err != nil {
@@ -78,9 +82,12 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 }
 
 // warnAboutSignIn logs the sign-in setups that are only right for development.
-func warnAboutSignIn(rt *runtime) {
-	if len(devProviders()) > 0 {
+func warnAboutSignIn(rt *runtime, methods []string) {
+	if slices.Contains(methods, "dev") {
 		rt.logger.Warn("the dev sign-in is on: anyone can sign in as anyone; never run this build in production")
+	}
+	if rt.cfg.DevFakeSteam {
+		rt.logger.Warn("CSP_DEV_FAKE_STEAM is on: Steam sign-in goes to a fake that vouches for anyone")
 	}
 	if !rt.cfg.PublicURL.Secure() {
 		rt.logger.Warn("CSP_PUBLIC_URL is plain http: the session cookie is not Secure; for development only",
