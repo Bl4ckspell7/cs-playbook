@@ -1,47 +1,15 @@
-import type { Page } from "@playwright/test";
-
-import { apiPasswordSignUp, createInvite, goodPassword, uniqueName } from "./accounts.js";
+import {
+  apiPasswordSignUp,
+  continueWithSteam,
+  createInvite,
+  fakeSteam,
+  goodPassword,
+  newSteamID,
+  signOut,
+  steamSignUp,
+  uniqueName,
+} from "./accounts.js";
 import { expect, expectAccessible, test } from "./fixtures.js";
-
-// A SteamID64 nobody else in the run signs in with.
-function newSteamID(): string {
-  return `76561198${Math.floor(Math.random() * 1e9)
-    .toString()
-    .padStart(9, "0")}`;
-}
-
-// Continue with Steam, then sign in as steamID on the fake Steam page that the e2e build serves.
-async function continueWithSteam(page: Page, steamID: string, name: string): Promise<void> {
-  await page.getByRole("button", { name: "Continue with Steam" }).click();
-  await fakeSteam(page, steamID, name);
-}
-
-async function fakeSteam(page: Page, steamID: string, name: string): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fake Steam");
-  await page.getByLabel("SteamID").fill(steamID);
-  await page.getByLabel("Steam name").fill(name);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-async function signOut(page: Page): Promise<void> {
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Sign out" }).click();
-  // Signed out once the app is back at the start: leaving earlier would cancel the request.
-  await expect(page).toHaveURL("/");
-}
-
-// Signs name up with Steam through a new invite, the whole way.
-async function steamSignUp(page: Page, code: string, steamID: string, name: string): Promise<void> {
-  await page.goto(`/join/${code}`);
-  await continueWithSteam(page, steamID, name);
-  await expect(page).toHaveURL("/sign-up");
-  await expect(page.getByText("Signing up with Steam.")).toBeVisible();
-  // The Steam name, from the Web API, fills in the form.
-  await expect(page.getByLabel("Username", { exact: true })).toHaveValue(name);
-  await expect(page.getByLabel("Display name", { exact: true })).toHaveValue(name);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL("/");
-}
 
 test("signing up with Steam from an invite, then signing in with it", async ({
   page,
