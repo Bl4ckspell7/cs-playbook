@@ -51,8 +51,9 @@ func notFound(err error) error {
 
 // The unique keys whose violation the app expects.
 var taken = map[string]error{
-	"account_username_key": app.ErrUsernameTaken,
-	"login_pkey":           app.ErrLoginTaken,
+	"account_username_key":       app.ErrUsernameTaken,
+	"login_pkey":                 app.ErrLoginTaken,
+	"login_account_provider_key": app.ErrProviderTaken,
 }
 
 func uniqueViolation(err error) error {
@@ -105,6 +106,33 @@ func (s *Store) TouchLogin(ctx context.Context, provider, subject string, now ti
 	return s.q.TouchLogin(ctx, identitydb.TouchLoginParams{Now: now, Provider: provider, Subject: subject})
 }
 
+// LoginsOf implements app.Store.
+func (s *Store) LoginsOf(ctx context.Context, account uuid.UUID) ([]app.Login, error) {
+	rows, err := s.q.LoginsOf(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]app.Login, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, app.Login{Provider: r.Provider, Subject: r.Subject, LinkedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt})
+	}
+	return out, nil
+}
+
+// DeleteLogin implements app.Store.
+func (s *Store) DeleteLogin(ctx context.Context, account uuid.UUID, provider string) (bool, error) {
+	n, err := s.q.DeleteLogin(ctx, identitydb.DeleteLoginParams{AccountID: account, Provider: provider})
+	return n > 0, err
+}
+
+// LockAccount implements app.Store.
+func (s *Store) LockAccount(ctx context.Context, account uuid.UUID) error {
+	if s.tx == nil {
+		return errors.New("identity: LockAccount outside a transaction")
+	}
+	return s.q.LockAccount(ctx, account)
+}
+
 // GrantAdmin implements app.Store.
 func (s *Store) GrantAdmin(ctx context.Context, account uuid.UUID, by *uuid.UUID) error {
 	return s.q.InsertAdmin(ctx, identitydb.InsertAdminParams{AccountID: account, GrantedBy: by})
@@ -140,7 +168,10 @@ func (s *Store) SessionByToken(ctx context.Context, tokenHash []byte, now time.T
 	if err != nil {
 		return app.Session{}, notFound(err)
 	}
-	return app.Session{ID: r.ID, AccountID: r.AccountID, Admin: r.Admin, LastSeenAt: r.LastSeenAt, ExpiresAt: r.ExpiresAt}, nil
+	return app.Session{
+		ID: r.ID, AccountID: r.AccountID, Admin: r.Admin, SignedInAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
+		ExpiresAt: r.ExpiresAt,
+	}, nil
 }
 
 // ExtendSession implements app.Store.
@@ -160,7 +191,7 @@ func (s *Store) CreateFlow(ctx context.Context, stateHash []byte, f app.Flow, no
 	}
 	return s.q.InsertFlow(ctx, identitydb.InsertFlowParams{
 		StateHash: stateHash, Provider: f.Provider, ReturnTo: f.ReturnTo, InviteID: f.InviteID,
-		Now: now, ExpiresAt: f.ExpiresAt,
+		LinkAccountID: f.LinkAccount, Now: now, ExpiresAt: f.ExpiresAt,
 	})
 }
 
@@ -179,7 +210,7 @@ func (s *Store) FlowByState(ctx context.Context, stateHash []byte, now time.Time
 		return app.Flow{}, notFound(err)
 	}
 	return app.Flow{
-		ID: r.ID, Provider: r.Provider, ReturnTo: r.ReturnTo, InviteID: r.InviteID,
+		ID: r.ID, Provider: r.Provider, ReturnTo: r.ReturnTo, InviteID: r.InviteID, LinkAccount: r.LinkAccountID,
 		Subject: deref(r.Subject), Name: deref(r.Name), ExpiresAt: r.ExpiresAt,
 	}, nil
 }
@@ -295,6 +326,11 @@ func (s *Store) PasswordHash(ctx context.Context, account uuid.UUID) (string, er
 	return hash, notFound(err)
 }
 
+// HasPassword implements app.Store.
+func (s *Store) HasPassword(ctx context.Context, account uuid.UUID) (bool, error) {
+	return s.q.HasPassword(ctx, account)
+}
+
 // SetPassword implements app.Store.
 func (s *Store) SetPassword(ctx context.Context, account uuid.UUID, hash string, now time.Time) error {
 	return s.q.SetPassword(ctx, identitydb.SetPasswordParams{AccountID: account, Hash: hash, Now: now})
@@ -336,6 +372,11 @@ func (s *Store) RecoveryCodesLeft(ctx context.Context, account uuid.UUID) (int, 
 // DeleteSessionsOf implements app.Store.
 func (s *Store) DeleteSessionsOf(ctx context.Context, account uuid.UUID) error {
 	return s.q.DeleteSessionsOf(ctx, account)
+}
+
+// DeleteOtherSessions implements app.Store.
+func (s *Store) DeleteOtherSessions(ctx context.Context, account uuid.UUID, keep []byte) error {
+	return s.q.DeleteOtherSessions(ctx, identitydb.DeleteOtherSessionsParams{AccountID: account, Keep: keep})
 }
 
 // CreatePasswordReset implements app.Store.

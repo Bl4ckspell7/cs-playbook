@@ -12,12 +12,14 @@ export type SignedUp = components["schemas"]["SignedUp"];
 export type PasswordSet = components["schemas"]["PasswordSet"];
 export type Recovered = components["schemas"]["Recovered"];
 export type PasswordResetCheck = components["schemas"]["PasswordResetCheck"];
+export type SignInMethods = components["schemas"]["SignInMethods"];
 
 export const queryKeys = {
   invite: (code: string) => ["invite", code] as const,
   signUp: ["sign-up"] as const,
   invites: ["admin", "invites"] as const,
   passwordReset: (token: string) => ["password-reset", token] as const,
+  signInMethods: ["sign-in-methods"] as const,
 };
 
 function isStatus(error: unknown, ...statuses: number[]): boolean {
@@ -125,6 +127,29 @@ export function passwordResetQuery(token: () => string) {
 
 export async function resetPassword(token: string, password: string): Promise<PasswordSet> {
   return unwrap(await api.POST("/password-reset", { body: { token, password } }));
+}
+
+// enabled: only for someone signed in.
+export function signInMethodsQuery(enabled: () => boolean) {
+  return createQuery(() => ({
+    queryKey: queryKeys.signInMethods,
+    queryFn: async () => unwrap(await api.GET("/me/sign-in-methods")),
+    enabled: enabled(),
+  }));
+}
+
+// Starts linking a sign-in method; the browser then goes to the returned address and comes back to
+// the settings.
+export async function linkSignInMethod(provider: string): Promise<string> {
+  const result = await api.POST("/me/sign-in-methods/{provider}", {
+    params: { path: { provider } },
+    body: {},
+  });
+  return unwrap(result).url;
+}
+
+export async function unlinkSignInMethod(provider: string): Promise<void> {
+  unwrap(await api.DELETE("/me/sign-in-methods/{provider}", { params: { path: { provider } } }));
 }
 
 export async function signOut(): Promise<void> {

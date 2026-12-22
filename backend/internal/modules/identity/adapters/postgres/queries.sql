@@ -24,6 +24,20 @@ VALUES (@provider, @subject, @account_id);
 UPDATE identity.login SET last_used_at = @now
 WHERE provider = @provider AND subject = @subject;
 
+-- name: LoginsOf :many
+SELECT provider, subject, created_at, last_used_at
+FROM identity.login
+WHERE account_id = @account_id
+ORDER BY provider;
+
+-- name: DeleteLogin :execrows
+DELETE FROM identity.login WHERE account_id = @account_id AND provider = @provider;
+
+-- Changes to an account's sign-in methods take turns. NO KEY UPDATE: rows that only refer to the
+-- account (sessions, logins) can still be added meanwhile.
+-- name: LockAccount :exec
+SELECT id FROM identity.account WHERE id = @id FOR NO KEY UPDATE;
+
 -- name: InsertAdmin :exec
 INSERT INTO identity.admin (account_id, granted_by)
 VALUES (@account_id, @granted_by)
@@ -40,7 +54,7 @@ INSERT INTO identity.session (token_hash, account_id, created_at, last_seen_at, 
 VALUES (@token_hash, @account_id, @now, @now, @expires_at);
 
 -- name: SessionByToken :one
-SELECT s.id, s.account_id, s.last_seen_at, s.expires_at,
+SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at,
     EXISTS (SELECT 1 FROM identity.admin ad WHERE ad.account_id = s.account_id) AS admin
 FROM identity.session s
 WHERE s.token_hash = @token_hash AND s.expires_at > @now;
@@ -56,16 +70,16 @@ DELETE FROM identity.session WHERE token_hash = @token_hash;
 DELETE FROM identity.login_flow WHERE expires_at <= @now;
 
 -- name: InsertFlow :exec
-INSERT INTO identity.login_flow (state_hash, provider, return_to, invite_id, created_at, expires_at)
-VALUES (@state_hash, @provider, @return_to, @invite_id, @now, @expires_at);
+INSERT INTO identity.login_flow (state_hash, provider, return_to, invite_id, link_account_id, created_at, expires_at)
+VALUES (@state_hash, @provider, @return_to, @invite_id, @link_account_id, @now, @expires_at);
 
 -- name: FlowByState :one
-SELECT id, provider, return_to, invite_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
 FROM identity.login_flow
 WHERE state_hash = @state_hash AND expires_at > @now;
 
 -- name: LockFlowByState :one
-SELECT id, provider, return_to, invite_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
 FROM identity.login_flow
 WHERE state_hash = @state_hash AND expires_at > @now
 FOR UPDATE;
@@ -130,6 +144,9 @@ WHERE lower(a.username) = lower(@username);
 -- name: PasswordHash :one
 SELECT hash FROM identity.password WHERE account_id = @account_id;
 
+-- name: HasPassword :one
+SELECT EXISTS (SELECT 1 FROM identity.password WHERE account_id = @account_id);
+
 -- name: SetPassword :exec
 INSERT INTO identity.password (account_id, hash, changed_at)
 VALUES (@account_id, @hash, @now)
@@ -157,6 +174,9 @@ SELECT count(*) FROM identity.recovery_code WHERE account_id = @account_id AND u
 
 -- name: DeleteSessionsOf :exec
 DELETE FROM identity.session WHERE account_id = @account_id;
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM identity.session WHERE account_id = @account_id AND token_hash <> @keep::bytea;
 
 -- A new link ends the account's earlier open ones. Spent and expired links stay until cutoff, for the
 -- record.

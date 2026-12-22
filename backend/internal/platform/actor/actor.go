@@ -4,6 +4,7 @@ package actor
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -12,6 +13,8 @@ import (
 type Actor struct {
 	AccountID uuid.UUID
 	Admin     bool
+	// SignedInAt is when this session signed in, for the changes that need a recent sign-in.
+	SignedInAt time.Time
 }
 
 // SignedIn reports whether the actor is an account rather than a visitor.

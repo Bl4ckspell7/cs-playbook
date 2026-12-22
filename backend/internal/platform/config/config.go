@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,10 @@ type Config struct {
 	PublicURL Origin
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For says who the client is.
 	TrustedProxies []netip.Prefix
+	// SteamAPIKey lets Steam sign-up suggest the Steam name; Steam sign-in works without it.
+	SteamAPIKey Secret
+	// DevFakeSteam points Steam sign-in at the fake Steam of development builds.
+	DevFakeSteam bool
 }
 
 const (
@@ -38,6 +43,8 @@ const (
 	envLogFormat   = "CSP_LOG_FORMAT"
 	envPublicURL   = "CSP_PUBLIC_URL"
 	envProxies     = "CSP_TRUSTED_PROXIES"
+	envSteamKey    = "CSP_STEAM_API_KEY"
+	envFakeSteam   = "CSP_DEV_FAKE_STEAM"
 )
 
 // The accepted values of CSP_LOG_FORMAT.
@@ -47,8 +54,8 @@ const (
 )
 
 var (
-	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies}
-	secretVars = []string{envDatabaseURL}
+	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies, envFakeSteam}
+	secretVars = []string{envDatabaseURL, envSteamKey}
 )
 
 // Load reads the configuration from environ, in the KEY=value form of os.Environ.
@@ -93,6 +100,14 @@ func Load(environ []string) (Config, error) {
 	}
 	if cfg.TrustedProxies, err = parsePrefixes(env[envProxies]); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", envProxies, err))
+	}
+	if cfg.SteamAPIKey, err = secret(env, envSteamKey); err != nil {
+		errs = append(errs, err)
+	}
+	if raw := env[envFakeSteam]; raw != "" {
+		if cfg.DevFakeSteam, err = strconv.ParseBool(raw); err != nil {
+			errs = append(errs, fmt.Errorf("%s must be true or false, not %q", envFakeSteam, raw))
+		}
 	}
 
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })

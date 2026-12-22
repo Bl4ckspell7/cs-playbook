@@ -37,6 +37,8 @@ type site struct {
 	handler http.Handler
 	api     *apitest.Client
 	base    *url.URL
+	// ahead moves the service's clock past the real one, for what only time changes.
+	ahead *time.Duration
 }
 
 func newSite(t *testing.T, origin string) *site {
@@ -46,6 +48,7 @@ func newSite(t *testing.T, origin string) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ahead := new(time.Duration)
 	svc, err := app.New(app.Options{
 		Store:     postgres.New(pgtest.New(t), events.NewPublisher(registry, nil)),
 		Providers: []app.LoginProvider{devlogin.Provider{}},
@@ -53,6 +56,7 @@ func newSite(t *testing.T, origin string) *site {
 		Hasher:    argon2id.New(argon2id.Params{Memory: 64, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}, 2),
 		PublicURL: origin,
 		Logger:    logger,
+		Now:       func() time.Time { return time.Now().Add(*ahead) },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +71,7 @@ func newSite(t *testing.T, origin string) *site {
 	mux.Handle("/api/", apiHandler)
 	mux.HandleFunc(httpapi.CallbackPattern, identity.Callback)
 	h := httpx.Chain(mux, httpx.RequestID, httpx.ClientIP(nil), httpx.CrossOrigin)
-	return &site{t: t, svc: svc, handler: h, api: apitest.New(t, h), base: base}
+	return &site{t: t, svc: svc, handler: h, api: apitest.New(t, h), base: base, ahead: ahead}
 }
 
 // browser keeps cookies like a browser on the site would.

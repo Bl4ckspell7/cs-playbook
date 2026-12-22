@@ -19,12 +19,17 @@ func TestLoad(t *testing.T) {
 	if err := os.WriteFile(urlFile, []byte("postgres://from-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	keyFile := filepath.Join(dir, "steam-key")
+	if err := os.WriteFile(keyFile, []byte("KEY-FROM-FILE\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-	// want leaves DatabaseURL empty; wantURL is compared through Reveal.
+	// want leaves the secrets empty; wantURL and wantKey are compared through Reveal.
 	tests := []struct {
 		name    string
 		env     []string
 		wantURL string
+		wantKey string
 		want    Config
 		wantErr string
 	}{
@@ -107,6 +112,25 @@ func TestLoad(t *testing.T) {
 			wantErr: "CSP_PUBLIC_URL: must be a scheme and a host",
 		},
 		{
+			name:    "Steam key from a file, and the fake Steam",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY_FILE=" + keyFile, "CSP_DEV_FAKE_STEAM=true"},
+			wantURL: "postgres://x",
+			wantKey: "KEY-FROM-FILE",
+			want:    Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON, DevFakeSteam: true},
+		},
+		{
+			name:    "Steam key inline",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY=INLINE", "CSP_DEV_FAKE_STEAM=false"},
+			wantURL: "postgres://x",
+			wantKey: "INLINE",
+			want:    Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON},
+		},
+		{
+			name:    "fake Steam neither true nor false",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_DEV_FAKE_STEAM=yes"},
+			wantErr: `CSP_DEV_FAKE_STEAM must be true or false, not "yes"`,
+		},
+		{
 			name:    "bad log level and format",
 			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_LOG_LEVEL=loud", "CSP_LOG_FORMAT=xml"},
 			wantErr: `CSP_LOG_FORMAT must be "json" or "text", not "xml"` + "\n" + "CSP_LOG_LEVEL: ",
@@ -127,7 +151,10 @@ func TestLoad(t *testing.T) {
 			if got.DatabaseURL.Reveal() != tt.wantURL {
 				t.Errorf("database URL %q, want %q", got.DatabaseURL.Reveal(), tt.wantURL)
 			}
-			got.DatabaseURL = Secret{}
+			if got.SteamAPIKey.Reveal() != tt.wantKey {
+				t.Errorf("Steam key %q, want %q", got.SteamAPIKey.Reveal(), tt.wantKey)
+			}
+			got.DatabaseURL, got.SteamAPIKey = Secret{}, Secret{}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
