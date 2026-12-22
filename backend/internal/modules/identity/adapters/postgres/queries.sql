@@ -17,15 +17,15 @@ VALUES (@username, @display_name, @invited_by, @invite_id)
 RETURNING id, created_at;
 
 -- name: InsertLogin :exec
-INSERT INTO identity.login (provider, subject, account_id)
-VALUES (@provider, @subject, @account_id);
+INSERT INTO identity.login (provider, subject, handle, account_id)
+VALUES (@provider, @subject, @handle, @account_id);
 
 -- name: TouchLogin :exec
-UPDATE identity.login SET last_used_at = @now
+UPDATE identity.login SET last_used_at = @now, handle = @handle
 WHERE provider = @provider AND subject = @subject;
 
 -- name: LoginsOf :many
-SELECT provider, subject, created_at, last_used_at
+SELECT provider, subject, handle, created_at, last_used_at
 FROM identity.login
 WHERE account_id = @account_id
 ORDER BY provider;
@@ -70,22 +70,25 @@ DELETE FROM identity.session WHERE token_hash = @token_hash;
 DELETE FROM identity.login_flow WHERE expires_at <= @now;
 
 -- name: InsertFlow :exec
-INSERT INTO identity.login_flow (state_hash, provider, return_to, invite_id, link_account_id, created_at, expires_at)
-VALUES (@state_hash, @provider, @return_to, @invite_id, @link_account_id, @now, @expires_at);
+INSERT INTO identity.login_flow
+    (state_hash, provider, return_to, invite_id, link_account_id, verifier, created_at, expires_at)
+VALUES (@state_hash, @provider, @return_to, @invite_id, @link_account_id, @verifier, @now, @expires_at);
 
 -- name: FlowByState :one
-SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, verifier, subject, name, handle, expires_at
 FROM identity.login_flow
 WHERE state_hash = @state_hash AND expires_at > @now;
 
 -- name: LockFlowByState :one
-SELECT id, provider, return_to, invite_id, link_account_id, subject, name, expires_at
+SELECT id, provider, return_to, invite_id, link_account_id, verifier, subject, name, handle, expires_at
 FROM identity.login_flow
 WHERE state_hash = @state_hash AND expires_at > @now
 FOR UPDATE;
 
+-- The provider has answered, so the verifier has served its purpose.
 -- name: SetFlowIdentity :exec
-UPDATE identity.login_flow SET subject = @subject, name = @name, expires_at = @expires_at
+UPDATE identity.login_flow
+SET subject = @subject, name = @name, handle = @handle, verifier = NULL, expires_at = @expires_at
 WHERE id = @id;
 
 -- name: DeleteFlow :exec
