@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/url"
 	"os"
 	"strings"
@@ -492,6 +493,25 @@ func TestOneUseInviteTakesOneSignUp(t *testing.T) {
 	}
 	if won != 1 {
 		t.Errorf("%d sign-ups on a one-use invite, want 1", won)
+	}
+}
+
+func TestPeople(t *testing.T) {
+	h := newHarness(t)
+	admin := h.admin()
+	kim := h.signUp(h.invite(admin, 1), "kim-subject", "kim").Account.ID
+	h.signUp(h.invite(admin, 1), "joey-subject", "joey")
+
+	got, err := h.svc.People(t.Context(), []uuid.UUID{kim, admin.AccountID, kim, uuid.New()})
+	want := map[uuid.UUID]app.Person{
+		kim:             {Username: "kim", DisplayName: "Display kim"},
+		admin.AccountID: {Username: "boss", DisplayName: "Display boss"},
+	}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("people %+v, %v; want %+v", got, err, want)
+	}
+	if got, err := h.svc.People(t.Context(), nil); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("nobody asked for: %+v, %v", got, err)
 	}
 }
 

@@ -144,6 +144,9 @@ SELECT a.id, a.username, a.display_name, a.created_at,
 FROM identity.account a
 WHERE lower(a.username) = lower(@username);
 
+-- name: PeopleByID :many
+SELECT id, username, display_name FROM identity.account WHERE id = ANY(@ids::uuid[]);
+
 -- name: PasswordHash :one
 SELECT hash FROM identity.password WHERE account_id = @account_id;
 

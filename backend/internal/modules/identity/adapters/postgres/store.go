@@ -337,6 +337,19 @@ func (s *Store) AccountByUsername(ctx context.Context, username string) (app.Acc
 	return app.Account{ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Admin: r.Admin, CreatedAt: r.CreatedAt}, nil
 }
 
+// People implements app.Store.
+func (s *Store) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]app.Person, error) {
+	rows, err := s.q.PeopleByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]app.Person, len(rows))
+	for _, r := range rows {
+		out[r.ID] = app.Person{Username: r.Username, DisplayName: r.DisplayName}
+	}
+	return out, nil
+}
+
 // PasswordHash implements app.Store.
 func (s *Store) PasswordHash(ctx context.Context, account uuid.UUID) (string, error) {
 	hash, err := s.q.PasswordHash(ctx, account)

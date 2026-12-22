@@ -886,6 +886,36 @@ func (q *Queries) PasswordUsed(ctx context.Context, arg PasswordUsedParams) (int
 	return result.RowsAffected(), nil
 }
 
+const peopleByID = `-- name: PeopleByID :many
+SELECT id, username, display_name FROM identity.account WHERE id = ANY($1::uuid[])
+`
+
+type PeopleByIDRow struct {
+	ID          uuid.UUID
+	Username    string
+	DisplayName string
+}
+
+func (q *Queries) PeopleByID(ctx context.Context, ids []uuid.UUID) ([]PeopleByIDRow, error) {
+	rows, err := q.db.Query(ctx, peopleByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleByIDRow
+	for rows.Next() {
+		var i PeopleByIDRow
+		if err := rows.Scan(&i.ID, &i.Username, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recoveryCodesLeft = `-- name: RecoveryCodesLeft :one
 SELECT count(*) FROM identity.recovery_code WHERE account_id = $1 AND used_at IS NULL
 `
