@@ -19,6 +19,8 @@ tags:
     description: Facts about this instance.
   - name: identity
     description: Accounts, sign-in and sign-up.
+  - name: teams
+    description: The spaces an account can switch between, and teams.
   - name: admin
     description: Running the instance. Admins only.
 paths:
@@ -419,6 +421,129 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /me/spaces:
+    get:
+      operationId: getMySpaces
+      summary: The account's spaces
+      tags: [teams]
+      responses:
+        "200":
+          description: The personal space, and the teams the account belongs to, sorted by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MySpaces"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams:
+    post:
+      operationId: createTeam
+      summary: Create a team
+      description: |
+        The account becomes its owner; the team starts private. An address another team has or had
+        lately is refused with a 409 whose code is `slug-taken`, an eleventh team with `too-many-teams`.
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamRequest"
+      responses:
+        "201":
+          description: The new team.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        description: The team's address, or one of its last 3 old ones.
+        schema:
+          type: string
+          maxLength: 64
+    get:
+      operationId: getTeam
+      summary: A team's page
+      description: |
+        Anyone can read a public team's page. A private team answers its members only; everyone else
+        gets the same 404 as for an address nobody has. `slug` in the answer is the current address.
+      tags: [teams]
+      security: []
+      responses:
+        "200":
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateTeam
+      summary: Change a team's page and settings
+      description: |
+        For the owner and admins. Changes only the fields that are sent. A new address keeps the last 3
+        old ones leading to the team; one another team holds is refused (409, code `slug-taken`).
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamChange"
+      responses:
+        "200":
+          description: The team as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteTeam
+      summary: Delete a team
+      description: |
+        For good, with everything in it. Only for the owner, within 10 minutes of signing in (403, code
+        `sign-in-again`).
+      tags: [teams]
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/invites:
     get:
       operationId: listInvites
@@ -539,7 +664,8 @@ components:
           description: |
             Names the rule that failed, for clients that word the message themselves:
             `password-short`, `password-long`, `password-has-name`, `password-common`,
-            `sign-in-again`, `has-provider`, `last-method`.
+            `sign-in-again`, `has-provider`, `last-method`, `slug-reserved`, `slug-taken`,
+            `too-many-teams`.
         instance:
           type: string
           format: uri-reference
@@ -776,6 +902,137 @@ components:
           type: string
           maxLength: 1024
           description: The new password, under the sign-up rules.
+    TeamRole:
+      type: string
+      enum: [owner, admin, editor, viewer]
+    MySpaces:
+      type: object
+      required: [personal, teams]
+      properties:
+        personal:
+          $ref: "#/components/schemas/PersonalSpace"
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSummary"
+    PersonalSpace:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+    TeamSummary:
+      type: object
+      required: [id, slug, name, tag, role, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the team's space.
+        slug:
+          type: string
+        name:
+          type: string
+        tag:
+          type: string
+          description: Empty for a team without one.
+        role:
+          $ref: "#/components/schemas/TeamRole"
+        members:
+          type: integer
+    TeamRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: 2 to 40 characters.
+        tag:
+          type: string
+          maxLength: 32
+          description: 2 to 5 letters a–z and digits, stored in capitals; missing or empty for none.
+        slug:
+          type: string
+          maxLength: 64
+          description: |
+            The team's address: 3 to 32 of a–z, 0–9 and single hyphens. A few are reserved (400, code
+            `slug-reserved`).
+    TeamLink:
+      type: object
+      required: [label, url]
+      properties:
+        label:
+          type: string
+          maxLength: 200
+          description: 1 to 40 characters.
+        url:
+          type: string
+          maxLength: 2048
+          description: A web address with `https://` or `http://`, up to 500 characters.
+    Team:
+      type: object
+      required: [id, slug, name, tag, about, links, discordInvite, public]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the team's space.
+        slug:
+          type: string
+          description: The current address, also when the request used an old one.
+        name:
+          type: string
+        tag:
+          type: string
+          description: Empty for a team without one.
+        about:
+          type: string
+          description: Plain text with line breaks.
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamLink"
+        discordInvite:
+          type: string
+          description: "`https://discord.gg/…`, or empty."
+        public:
+          type: boolean
+          description: Whether people outside the team can see this page.
+        role:
+          $ref: "#/components/schemas/TeamRole"
+        members:
+          type: integer
+          description: How many people are in the team. Like `role`, missing for someone outside it.
+    TeamChange:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        tag:
+          type: string
+          maxLength: 32
+        slug:
+          type: string
+          maxLength: 64
+        about:
+          type: string
+          maxLength: 8000
+          description: Up to 1000 characters.
+        links:
+          type: array
+          maxItems: 50
+          description: Up to 10. Replaces all of them.
+          items:
+            $ref: "#/components/schemas/TeamLink"
+        discordInvite:
+          type: string
+          maxLength: 200
+          description: An invite link of `discord.gg` or `discord.com/invite`; empty for none.
+        public:
+          type: boolean
     InviteCheck:
       type: object
       required: [expiresAt, grantsAdmin]

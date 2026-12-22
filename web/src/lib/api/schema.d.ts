@@ -260,6 +260,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's spaces */
+        get: operations["getMySpaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a team
+         * @description The account becomes its owner; the team starts private. An address another team has or had
+         *     lately is refused with a 409 whose code is `slug-taken`, an eleventh team with `too-many-teams`.
+         */
+        post: operations["createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A team's page
+         * @description Anyone can read a public team's page. A private team answers its members only; everyone else
+         *     gets the same 404 as for an address nobody has. `slug` in the answer is the current address.
+         */
+        get: operations["getTeam"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a team
+         * @description For good, with everything in it. Only for the owner, within 10 minutes of signing in (403, code
+         *     `sign-in-again`).
+         */
+        delete: operations["deleteTeam"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a team's page and settings
+         * @description For the owner and admins. Changes only the fields that are sent. A new address keeps the last 3
+         *     old ones leading to the team; one another team holds is refused (409, code `slug-taken`).
+         */
+        patch: operations["updateTeam"];
+        trace?: never;
+    };
     "/admin/invites": {
         parameters: {
             query?: never;
@@ -312,7 +384,8 @@ export interface components {
             /**
              * @description Names the rule that failed, for clients that word the message themselves:
              *     `password-short`, `password-long`, `password-has-name`, `password-common`,
-             *     `sign-in-again`, `has-provider`, `last-method`.
+             *     `sign-in-again`, `has-provider`, `last-method`, `slug-reserved`, `slug-taken`,
+             *     `too-many-teams`.
              */
             code?: string;
             /** Format: uri-reference */
@@ -444,6 +517,80 @@ export interface components {
             token: string;
             /** @description The new password, under the sign-up rules. */
             password: string;
+        };
+        /** @enum {string} */
+        TeamRole: "owner" | "admin" | "editor" | "viewer";
+        MySpaces: {
+            personal: components["schemas"]["PersonalSpace"];
+            teams: components["schemas"]["TeamSummary"][];
+        };
+        PersonalSpace: {
+            /** Format: uuid */
+            id: string;
+        };
+        TeamSummary: {
+            /**
+             * Format: uuid
+             * @description The id of the team's space.
+             */
+            id: string;
+            slug: string;
+            name: string;
+            /** @description Empty for a team without one. */
+            tag: string;
+            role: components["schemas"]["TeamRole"];
+            members: number;
+        };
+        TeamRequest: {
+            /** @description 2 to 40 characters. */
+            name: string;
+            /** @description 2 to 5 letters a–z and digits, stored in capitals; missing or empty for none. */
+            tag?: string;
+            /**
+             * @description The team's address: 3 to 32 of a–z, 0–9 and single hyphens. A few are reserved (400, code
+             *     `slug-reserved`).
+             */
+            slug: string;
+        };
+        TeamLink: {
+            /** @description 1 to 40 characters. */
+            label: string;
+            /** @description A web address with `https://` or `http://`, up to 500 characters. */
+            url: string;
+        };
+        Team: {
+            /**
+             * Format: uuid
+             * @description The id of the team's space.
+             */
+            id: string;
+            /** @description The current address, also when the request used an old one. */
+            slug: string;
+            name: string;
+            /** @description Empty for a team without one. */
+            tag: string;
+            /** @description Plain text with line breaks. */
+            about: string;
+            links: components["schemas"]["TeamLink"][];
+            /** @description `https://discord.gg/…`, or empty. */
+            discordInvite: string;
+            /** @description Whether people outside the team can see this page. */
+            public: boolean;
+            role?: components["schemas"]["TeamRole"];
+            /** @description How many people are in the team. Like `role`, missing for someone outside it. */
+            members?: number;
+        };
+        TeamChange: {
+            name?: string;
+            tag?: string;
+            slug?: string;
+            /** @description Up to 1000 characters. */
+            about?: string;
+            /** @description Up to 10. Replaces all of them. */
+            links?: components["schemas"]["TeamLink"][];
+            /** @description An invite link of `discord.gg` or `discord.com/invite`; empty for none. */
+            discordInvite?: string;
+            public?: boolean;
         };
         InviteCheck: {
             /** Format: date-time */
@@ -904,6 +1051,139 @@ export interface operations {
             400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             410: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMySpaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The personal space, and the teams the account belongs to, sorted by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySpaces"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamRequest"];
+            };
+        };
+        responses: {
+            /** @description The new team. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamChange"];
+            };
+        };
+        responses: {
+            /** @description The team as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
