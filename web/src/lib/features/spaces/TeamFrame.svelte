@@ -17,7 +17,7 @@
   import { canManage } from "./roles.js";
 
   interface Props {
-    tab: "overview" | "settings";
+    tab: "overview" | "members" | "invites" | "settings";
     children: Snippet<[Team]>;
   }
 
@@ -43,9 +43,30 @@
     queryClient.removeQueries({ queryKey: queryKeys.team(from) });
   }
 
+  const tabNames: Record<Props["tab"], () => string> = {
+    overview: () => m.team_overview(),
+    members: () => m.team_members(),
+    invites: () => m.team_invites(),
+    settings: () => m.settings(),
+  };
+
+  // The tabs someone in the team gets; whoever isn't sees the overview without any.
+  function tabsOf(t: Team): { href: string; label: string; count?: string; current: boolean }[] {
+    const shown: Props["tab"][] = ["overview", "members"];
+    if (canManage(t.role)) {
+      shown.push("invites", "settings");
+    }
+    return shown.map((name) => ({
+      href: name === "overview" ? teamHref(slug) : `${teamHref(slug)}/${name}`,
+      label: tabNames[name](),
+      current: tab === name,
+      ...(name === "invites" && t.openRequests ? { count: String(t.openRequests) } : {}),
+    }));
+  }
+
   const title = $derived(
     [
-      tab === "settings" && team.data ? m.settings() : "",
+      tab !== "overview" && team.data ? tabNames[tab]() : "",
       team.data === null ? m.team_not_found_title() : (team.data?.name ?? m.nav_team()),
       "cs-playbook",
     ]
@@ -54,11 +75,7 @@
   );
 
   function metaOf(t: Team): string {
-    return [
-      t.tag,
-      t.public ? m.team_public() : m.team_private(),
-      t.members === undefined ? "" : memberCount(t.members),
-    ]
+    return [t.tag, t.public ? m.team_public() : m.team_private(), memberCount(t.members)]
       .filter(Boolean)
       .join(" · ");
   }
@@ -81,19 +98,9 @@
   />
   <h1 class="text-ink mt-2 text-xl font-semibold break-words">{team.data.name}</h1>
   <p class="cp-label mt-1">{metaOf(team.data)}</p>
-  {#if canManage(team.data.role)}
+  {#if team.data.role}
     <div class="mt-4">
-      <SubNav
-        label={team.data.name}
-        items={[
-          { href: teamHref(slug), label: m.team_overview(), current: tab === "overview" },
-          {
-            href: `${teamHref(slug)}/settings`,
-            label: m.settings(),
-            current: tab === "settings",
-          },
-        ]}
-      />
+      <SubNav label={team.data.name} items={tabsOf(team.data)} />
     </div>
   {/if}
   {@render children(team.data)}
