@@ -126,8 +126,14 @@ export function suggestSlug(name: string): string {
     .replace(/-$/, "");
 }
 
+// The code in a team invite's link, or a code on its own. undefined for anything else, such as an
+// invite to the site, whose link looks alike.
+export function inviteCode(raw: string): string | undefined {
+  return /(?:^|\/teams\/join\/?(?:\?[^#]*)?#)([A-Za-z0-9_-]{22})$/.exec(raw.trim())?.[1];
+}
+
 // What the settings form edits.
-export type TeamForm = Required<Omit<TeamChange, "public">>;
+export type TeamForm = Required<Omit<TeamChange, "public" | "acceptsRequests">>;
 
 export function formOf(team: Team): TeamForm {
   const { name, tag, slug, about, links, discordInvite } = team;

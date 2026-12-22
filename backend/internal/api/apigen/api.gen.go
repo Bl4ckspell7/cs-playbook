@@ -46,6 +46,24 @@ func (e InviteStatus) Valid() bool {
 	}
 }
 
+// Defines values for JoinRole.
+const (
+	JoinRoleEditor JoinRole = "editor"
+	JoinRoleViewer JoinRole = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the JoinRole enum.
+func (e JoinRole) Valid() bool {
+	switch e {
+	case JoinRoleEditor:
+		return true
+	case JoinRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamRole.
 const (
 	TeamRoleAdmin  TeamRole = "admin"
@@ -70,6 +88,27 @@ func (e TeamRole) Valid() bool {
 	}
 }
 
+// Defines values for TeamRoleChangeRole.
+const (
+	TeamRoleChangeRoleAdmin  TeamRoleChangeRole = "admin"
+	TeamRoleChangeRoleEditor TeamRoleChangeRole = "editor"
+	TeamRoleChangeRoleViewer TeamRoleChangeRole = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the TeamRoleChangeRole enum.
+func (e TeamRoleChangeRole) Valid() bool {
+	switch e {
+	case TeamRoleChangeRoleAdmin:
+		return true
+	case TeamRoleChangeRoleEditor:
+		return true
+	case TeamRoleChangeRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	// Admin Whether the account runs the instance.
@@ -83,6 +122,12 @@ type Account struct {
 type CreatedInvite struct {
 	Invite Invite `json:"invite"`
 	Url    string `json:"url"`
+}
+
+// CreatedTeamInvite defines model for CreatedTeamInvite.
+type CreatedTeamInvite struct {
+	Invite TeamInvite `json:"invite"`
+	Url    string     `json:"url"`
 }
 
 // Invite defines model for Invite.
@@ -134,6 +179,43 @@ type InviteRequest struct {
 
 // InviteStatus defines model for InviteStatus.
 type InviteStatus string
+
+// InvitedTeam What whoever has the link learns about the team, a private one included.
+type InvitedTeam struct {
+	// Id The id of the team's space.
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Public Whether its page names its members to everyone.
+	Public bool   `json:"public"`
+	Slug   string `json:"slug"`
+
+	// Tag Empty for a team without one.
+	Tag string `json:"tag"`
+}
+
+// JoinRequest defines model for JoinRequest.
+type JoinRequest struct {
+	// Account The account's id.
+	Account     openapi_types.UUID `json:"account"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	DisplayName string             `json:"displayName"`
+	Username    string             `json:"username"`
+}
+
+// JoinRequestAnswer defines model for JoinRequestAnswer.
+type JoinRequestAnswer struct {
+	// Role A role people can join with. Admins are made later, by the owner.
+	Role JoinRole `json:"role"`
+}
+
+// JoinRequestList defines model for JoinRequestList.
+type JoinRequestList struct {
+	Requests []JoinRequest `json:"requests"`
+}
+
+// JoinRole A role people can join with. Admins are made later, by the owner.
+type JoinRole string
 
 // LinkRequest defines model for LinkRequest.
 type LinkRequest struct {
@@ -328,6 +410,9 @@ type Team struct {
 	// About Plain text with line breaks.
 	About string `json:"about"`
 
+	// AcceptsRequests Whether people can ask to join, as long as the page is public.
+	AcceptsRequests bool `json:"acceptsRequests"`
+
 	// DiscordInvite `https://discord.gg/…`, or empty.
 	DiscordInvite string `json:"discordInvite"`
 
@@ -335,13 +420,19 @@ type Team struct {
 	Id    openapi_types.UUID `json:"id"`
 	Links []TeamLink         `json:"links"`
 
-	// Members How many people are in the team. Like `role`, missing for someone outside it.
-	Members *int   `json:"members,omitempty"`
+	// Members How many people are in the team.
+	Members int    `json:"members"`
 	Name    string `json:"name"`
 
-	// Public Whether people outside the team can see this page.
-	Public bool      `json:"public"`
-	Role   *TeamRole `json:"role,omitempty"`
+	// OpenRequests How many people ask to join. Only for the owner and admins.
+	OpenRequests *int `json:"openRequests,omitempty"`
+
+	// Public Whether people outside the team can see this page, and who is in it.
+	Public bool `json:"public"`
+
+	// Requested Whether this account has asked to join and waits for the answer.
+	Requested bool      `json:"requested"`
+	Role      *TeamRole `json:"role,omitempty"`
 
 	// Slug The current address, also when the request used an old one.
 	Slug string `json:"slug"`
@@ -353,7 +444,8 @@ type Team struct {
 // TeamChange defines model for TeamChange.
 type TeamChange struct {
 	// About Up to 1000 characters.
-	About *string `json:"about,omitempty"`
+	About           *string `json:"about,omitempty"`
+	AcceptsRequests *bool   `json:"acceptsRequests,omitempty"`
 
 	// DiscordInvite An invite link of `discord.gg` or `discord.com/invite`; empty for none.
 	DiscordInvite *string `json:"discordInvite,omitempty"`
@@ -366,6 +458,69 @@ type TeamChange struct {
 	Tag    *string     `json:"tag,omitempty"`
 }
 
+// TeamHandOver defines model for TeamHandOver.
+type TeamHandOver struct {
+	// Account The member who becomes the owner.
+	Account openapi_types.UUID `json:"account"`
+}
+
+// TeamInvite defines model for TeamInvite.
+type TeamInvite struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedBy The username of the member who made it.
+	CreatedBy string `json:"createdBy"`
+
+	// ExpiresAt Null when it works until someone ends it.
+	ExpiresAt *time.Time         `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// MaxUses How many people can join with it; null for any number.
+	MaxUses *int   `json:"maxUses"`
+	Note    string `json:"note"`
+
+	// Role A role people can join with. Admins are made later, by the owner.
+	Role JoinRole `json:"role"`
+	Uses int      `json:"uses"`
+}
+
+// TeamInviteCheck defines model for TeamInviteCheck.
+type TeamInviteCheck struct {
+	ExpiresAt *time.Time `json:"expiresAt"`
+
+	// Role A role people can join with. Admins are made later, by the owner.
+	Role JoinRole `json:"role"`
+
+	// Team What whoever has the link learns about the team, a private one included.
+	Team InvitedTeam `json:"team"`
+}
+
+// TeamInviteCode defines model for TeamInviteCode.
+type TeamInviteCode struct {
+	// Code The part of the invite's link after `#`.
+	Code string `json:"code"`
+}
+
+// TeamInviteList defines model for TeamInviteList.
+type TeamInviteList struct {
+	Invites []TeamInvite `json:"invites"`
+}
+
+// TeamInviteRequest defines model for TeamInviteRequest.
+type TeamInviteRequest struct {
+	// ExpiresInDays 1, 7 or 30. Missing for an invite that works until someone ends it.
+	ExpiresInDays *int `json:"expiresInDays,omitempty"`
+
+	// MaxUses 1 to 50 people. Missing for any number.
+	MaxUses *int `json:"maxUses,omitempty"`
+
+	// Note Who it is for; up to 80 characters.
+	Note *string `json:"note,omitempty"`
+
+	// Role A role people can join with. Admins are made later, by the owner.
+	Role JoinRole `json:"role"`
+}
+
 // TeamLink defines model for TeamLink.
 type TeamLink struct {
 	// Label 1 to 40 characters.
@@ -373,6 +528,22 @@ type TeamLink struct {
 
 	// Url A web address with `https://` or `http://`, up to 500 characters.
 	Url string `json:"url"`
+}
+
+// TeamMember Someone outside the team gets only the `displayName`.
+type TeamMember struct {
+	DisplayName string `json:"displayName"`
+
+	// Id The account's id.
+	Id       *openapi_types.UUID `json:"id,omitempty"`
+	JoinedAt *time.Time          `json:"joinedAt,omitempty"`
+	Role     *TeamRole           `json:"role,omitempty"`
+	Username *string             `json:"username,omitempty"`
+}
+
+// TeamMemberList defines model for TeamMemberList.
+type TeamMemberList struct {
+	Members []TeamMember `json:"members"`
 }
 
 // TeamRequest defines model for TeamRequest.
@@ -391,6 +562,14 @@ type TeamRequest struct {
 // TeamRole defines model for TeamRole.
 type TeamRole string
 
+// TeamRoleChange defines model for TeamRoleChange.
+type TeamRoleChange struct {
+	Role TeamRoleChangeRole `json:"role"`
+}
+
+// TeamRoleChangeRole defines model for TeamRoleChange.Role.
+type TeamRoleChangeRole string
+
 // TeamSummary defines model for TeamSummary.
 type TeamSummary struct {
 	// Id The id of the team's space.
@@ -403,6 +582,12 @@ type TeamSummary struct {
 	// Tag Empty for a team without one.
 	Tag string `json:"tag"`
 }
+
+// AccountID defines model for AccountID.
+type AccountID = openapi_types.UUID
+
+// TeamSlug defines model for TeamSlug.
+type TeamSlug = string
 
 // TooManyRequests defines model for TooManyRequests.
 type TooManyRequests = Problem
@@ -437,11 +622,29 @@ type StartSignInJSONRequestBody = SignInRequest
 // SignUpJSONRequestBody defines body for SignUp for application/json ContentType.
 type SignUpJSONRequestBody = SignUpRequest
 
+// CheckTeamInviteJSONRequestBody defines body for CheckTeamInvite for application/json ContentType.
+type CheckTeamInviteJSONRequestBody = TeamInviteCode
+
+// JoinTeamJSONRequestBody defines body for JoinTeam for application/json ContentType.
+type JoinTeamJSONRequestBody = TeamInviteCode
+
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamRequest
 
 // UpdateTeamJSONRequestBody defines body for UpdateTeam for application/json ContentType.
 type UpdateTeamJSONRequestBody = TeamChange
+
+// CreateTeamInviteJSONRequestBody defines body for CreateTeamInvite for application/json ContentType.
+type CreateTeamInviteJSONRequestBody = TeamInviteRequest
+
+// AcceptJoinRequestJSONRequestBody defines body for AcceptJoinRequest for application/json ContentType.
+type AcceptJoinRequestJSONRequestBody = JoinRequestAnswer
+
+// SetTeamRoleJSONRequestBody defines body for SetTeamRole for application/json ContentType.
+type SetTeamRoleJSONRequestBody = TeamRoleChange
+
+// HandOverTeamJSONRequestBody defines body for HandOverTeam for application/json ContentType.
+type HandOverTeamJSONRequestBody = TeamHandOver
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -502,18 +705,57 @@ type ServerInterface interface {
 	// SignUp Create the account and sign in
 	// (POST /sign-up)
 	SignUp(w http.ResponseWriter, r *http.Request)
+	// CheckTeamInvite Check a team invite
+	// (POST /team-invites/check)
+	CheckTeamInvite(w http.ResponseWriter, r *http.Request)
+	// JoinTeam Join a team through an invite
+	// (POST /team-invites/join)
+	JoinTeam(w http.ResponseWriter, r *http.Request)
 	// CreateTeam Create a team
 	// (POST /teams)
 	CreateTeam(w http.ResponseWriter, r *http.Request)
 	// DeleteTeam Delete a team
 	// (DELETE /teams/{slug})
-	DeleteTeam(w http.ResponseWriter, r *http.Request, slug string)
+	DeleteTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
 	// GetTeam A team's page
 	// (GET /teams/{slug})
-	GetTeam(w http.ResponseWriter, r *http.Request, slug string)
+	GetTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
 	// UpdateTeam Change a team's page and settings
 	// (PATCH /teams/{slug})
-	UpdateTeam(w http.ResponseWriter, r *http.Request, slug string)
+	UpdateTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// ListTeamInvites List a team's invites
+	// (GET /teams/{slug}/invites)
+	ListTeamInvites(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// CreateTeamInvite Create a team invite
+	// (POST /teams/{slug}/invites)
+	CreateTeamInvite(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// EndTeamInvite End a team invite
+	// (DELETE /teams/{slug}/invites/{id})
+	EndTeamInvite(w http.ResponseWriter, r *http.Request, slug TeamSlug, id openapi_types.UUID)
+	// ListJoinRequests Who asks to join a team
+	// (GET /teams/{slug}/join-requests)
+	ListJoinRequests(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// AskToJoin Ask to join a team
+	// (POST /teams/{slug}/join-requests)
+	AskToJoin(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// DropJoinRequest Decline a join request, or take back your own
+	// (DELETE /teams/{slug}/join-requests/{account})
+	DropJoinRequest(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID)
+	// AcceptJoinRequest Let someone who asked into the team
+	// (POST /teams/{slug}/join-requests/{account})
+	AcceptJoinRequest(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID)
+	// ListTeamMembers Who is in a team
+	// (GET /teams/{slug}/members)
+	ListTeamMembers(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// RemoveTeamMember Remove a member, or leave
+	// (DELETE /teams/{slug}/members/{account})
+	RemoveTeamMember(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID)
+	// SetTeamRole Change a member's role
+	// (PATCH /teams/{slug}/members/{account})
+	SetTeamRole(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID)
+	// HandOverTeam Hand a team over
+	// (PUT /teams/{slug}/owner)
+	HandOverTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -839,6 +1081,34 @@ func (siw *ServerInterfaceWrapper) SignUp(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// CheckTeamInvite operation middleware
+func (siw *ServerInterfaceWrapper) CheckTeamInvite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckTeamInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinTeam operation middleware
+func (siw *ServerInterfaceWrapper) JoinTeam(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinTeam(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateTeam operation middleware
 func (siw *ServerInterfaceWrapper) CreateTeam(w http.ResponseWriter, r *http.Request) {
 
@@ -860,7 +1130,7 @@ func (siw *ServerInterfaceWrapper) DeleteTeam(w http.ResponseWriter, r *http.Req
 	_ = err
 
 	// ------------- Path parameter "slug" -------------
-	var slug string
+	var slug TeamSlug
 
 	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -886,7 +1156,7 @@ func (siw *ServerInterfaceWrapper) GetTeam(w http.ResponseWriter, r *http.Reques
 	_ = err
 
 	// ------------- Path parameter "slug" -------------
-	var slug string
+	var slug TeamSlug
 
 	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -912,7 +1182,7 @@ func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Req
 	_ = err
 
 	// ------------- Path parameter "slug" -------------
-	var slug string
+	var slug TeamSlug
 
 	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -922,6 +1192,337 @@ func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateTeam(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTeamInvites operation middleware
+func (siw *ServerInterfaceWrapper) ListTeamInvites(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeamInvites(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTeamInvite operation middleware
+func (siw *ServerInterfaceWrapper) CreateTeamInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTeamInvite(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndTeamInvite operation middleware
+func (siw *ServerInterfaceWrapper) EndTeamInvite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndTeamInvite(w, r, slug, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListJoinRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListJoinRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJoinRequests(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskToJoin operation middleware
+func (siw *ServerInterfaceWrapper) AskToJoin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskToJoin(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DropJoinRequest operation middleware
+func (siw *ServerInterfaceWrapper) DropJoinRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account" -------------
+	var account AccountID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account", r.PathValue("account"), &account, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DropJoinRequest(w, r, slug, account)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptJoinRequest operation middleware
+func (siw *ServerInterfaceWrapper) AcceptJoinRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account" -------------
+	var account AccountID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account", r.PathValue("account"), &account, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptJoinRequest(w, r, slug, account)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTeamMembers operation middleware
+func (siw *ServerInterfaceWrapper) ListTeamMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeamMembers(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveTeamMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account" -------------
+	var account AccountID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account", r.PathValue("account"), &account, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveTeamMember(w, r, slug, account)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetTeamRole operation middleware
+func (siw *ServerInterfaceWrapper) SetTeamRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account" -------------
+	var account AccountID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account", r.PathValue("account"), &account, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetTeamRole(w, r, slug, account)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandOverTeam operation middleware
+func (siw *ServerInterfaceWrapper) HandOverTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandOverTeam(w, r, slug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1071,6 +1672,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}", wrapper.DeleteTeam)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}", wrapper.GetTeam)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/teams/{slug}", wrapper.UpdateTeam)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/members", wrapper.ListTeamMembers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}/members/{account}", wrapper.RemoveTeamMember)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/teams/{slug}/members/{account}", wrapper.SetTeamRole)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/teams/{slug}/owner", wrapper.HandOverTeam)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/invites", wrapper.ListTeamInvites)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/teams/{slug}/invites", wrapper.CreateTeamInvite)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}/invites/{id}", wrapper.EndTeamInvite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/join-requests", wrapper.ListJoinRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/teams/{slug}/join-requests", wrapper.AskToJoin)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}/join-requests/{account}", wrapper.DropJoinRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/teams/{slug}/join-requests/{account}", wrapper.AcceptJoinRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team-invites/check", wrapper.CheckTeamInvite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team-invites/join", wrapper.JoinTeam)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/invites", wrapper.ListInvites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/invites", wrapper.CreateInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/invites/{id}", wrapper.RevokeInvite)
@@ -2547,6 +3161,172 @@ func (response SignUpdefaultApplicationProblemPlusJSONResponse) VisitSignUpRespo
 	return err
 }
 
+type CheckTeamInviteRequestObject struct {
+	Body *CheckTeamInviteJSONRequestBody
+}
+
+type CheckTeamInviteResponseObject interface {
+	VisitCheckTeamInviteResponse(w http.ResponseWriter) error
+}
+
+type CheckTeamInvite200JSONResponse TeamInviteCheck
+
+func (response CheckTeamInvite200JSONResponse) VisitCheckTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckTeamInvite400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CheckTeamInvite400ApplicationProblemPlusJSONResponse) VisitCheckTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckTeamInvite410ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckTeamInvite410ApplicationProblemPlusJSONResponse) VisitCheckTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckTeamInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckTeamInvitedefaultApplicationProblemPlusJSONResponse) VisitCheckTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeamRequestObject struct {
+	Body *JoinTeamJSONRequestBody
+}
+
+type JoinTeamResponseObject interface {
+	VisitJoinTeamResponse(w http.ResponseWriter) error
+}
+
+type JoinTeam200JSONResponse Team
+
+func (response JoinTeam200JSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeam400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response JoinTeam400ApplicationProblemPlusJSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeam401ApplicationProblemPlusJSONResponse Problem
+
+func (response JoinTeam401ApplicationProblemPlusJSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeam403ApplicationProblemPlusJSONResponse Problem
+
+func (response JoinTeam403ApplicationProblemPlusJSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeam410ApplicationProblemPlusJSONResponse Problem
+
+func (response JoinTeam410ApplicationProblemPlusJSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinTeamdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response JoinTeamdefaultApplicationProblemPlusJSONResponse) VisitJoinTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateTeamRequestObject struct {
 	Body *CreateTeamJSONRequestBody
 }
@@ -2631,7 +3411,7 @@ func (response CreateTeamdefaultApplicationProblemPlusJSONResponse) VisitCreateT
 }
 
 type DeleteTeamRequestObject struct {
-	Slug string `json:"slug"`
+	Slug TeamSlug `json:"slug"`
 }
 
 type DeleteTeamResponseObject interface {
@@ -2708,7 +3488,7 @@ func (response DeleteTeamdefaultApplicationProblemPlusJSONResponse) VisitDeleteT
 }
 
 type GetTeamRequestObject struct {
-	Slug string `json:"slug"`
+	Slug TeamSlug `json:"slug"`
 }
 
 type GetTeamResponseObject interface {
@@ -2763,7 +3543,7 @@ func (response GetTeamdefaultApplicationProblemPlusJSONResponse) VisitGetTeamRes
 }
 
 type UpdateTeamRequestObject struct {
-	Slug string `json:"slug"`
+	Slug TeamSlug `json:"slug"`
 	Body *UpdateTeamJSONRequestBody
 }
 
@@ -2874,6 +3654,956 @@ func (response UpdateTeamdefaultApplicationProblemPlusJSONResponse) VisitUpdateT
 	return err
 }
 
+type ListTeamInvitesRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type ListTeamInvitesResponseObject interface {
+	VisitListTeamInvitesResponse(w http.ResponseWriter) error
+}
+
+type ListTeamInvites200JSONResponse TeamInviteList
+
+func (response ListTeamInvites200JSONResponse) VisitListTeamInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamInvites401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTeamInvites401ApplicationProblemPlusJSONResponse) VisitListTeamInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamInvites403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTeamInvites403ApplicationProblemPlusJSONResponse) VisitListTeamInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamInvites404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTeamInvites404ApplicationProblemPlusJSONResponse) VisitListTeamInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamInvitesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTeamInvitesdefaultApplicationProblemPlusJSONResponse) VisitListTeamInvitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInviteRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+	Body *CreateTeamInviteJSONRequestBody
+}
+
+type CreateTeamInviteResponseObject interface {
+	VisitCreateTeamInviteResponse(w http.ResponseWriter) error
+}
+
+type CreateTeamInvite201JSONResponse CreatedTeamInvite
+
+func (response CreateTeamInvite201JSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvite400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTeamInvite400ApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvite401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTeamInvite401ApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTeamInvite403ApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTeamInvite404ApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvite409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTeamInvite409ApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTeamInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateTeamInvitedefaultApplicationProblemPlusJSONResponse) VisitCreateTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndTeamInviteRequestObject struct {
+	Slug TeamSlug           `json:"slug"`
+	Id   openapi_types.UUID `json:"id"`
+}
+
+type EndTeamInviteResponseObject interface {
+	VisitEndTeamInviteResponse(w http.ResponseWriter) error
+}
+
+type EndTeamInvite204Response struct {
+}
+
+func (response EndTeamInvite204Response) VisitEndTeamInviteResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndTeamInvite401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response EndTeamInvite401ApplicationProblemPlusJSONResponse) VisitEndTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndTeamInvite403ApplicationProblemPlusJSONResponse Problem
+
+func (response EndTeamInvite403ApplicationProblemPlusJSONResponse) VisitEndTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndTeamInvite404ApplicationProblemPlusJSONResponse Problem
+
+func (response EndTeamInvite404ApplicationProblemPlusJSONResponse) VisitEndTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndTeamInvitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EndTeamInvitedefaultApplicationProblemPlusJSONResponse) VisitEndTeamInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinRequestsRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type ListJoinRequestsResponseObject interface {
+	VisitListJoinRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListJoinRequests200JSONResponse JoinRequestList
+
+func (response ListJoinRequests200JSONResponse) VisitListJoinRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinRequests401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListJoinRequests401ApplicationProblemPlusJSONResponse) VisitListJoinRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinRequests403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJoinRequests403ApplicationProblemPlusJSONResponse) VisitListJoinRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinRequests404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListJoinRequests404ApplicationProblemPlusJSONResponse) VisitListJoinRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJoinRequestsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListJoinRequestsdefaultApplicationProblemPlusJSONResponse) VisitListJoinRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToJoinRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type AskToJoinResponseObject interface {
+	VisitAskToJoinResponse(w http.ResponseWriter) error
+}
+
+type AskToJoin204Response struct {
+}
+
+func (response AskToJoin204Response) VisitAskToJoinResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AskToJoin401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AskToJoin401ApplicationProblemPlusJSONResponse) VisitAskToJoinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToJoin404ApplicationProblemPlusJSONResponse Problem
+
+func (response AskToJoin404ApplicationProblemPlusJSONResponse) VisitAskToJoinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToJoin409ApplicationProblemPlusJSONResponse Problem
+
+func (response AskToJoin409ApplicationProblemPlusJSONResponse) VisitAskToJoinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToJoindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AskToJoindefaultApplicationProblemPlusJSONResponse) VisitAskToJoinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropJoinRequestRequestObject struct {
+	Slug    TeamSlug  `json:"slug"`
+	Account AccountID `json:"account"`
+}
+
+type DropJoinRequestResponseObject interface {
+	VisitDropJoinRequestResponse(w http.ResponseWriter) error
+}
+
+type DropJoinRequest204Response struct {
+}
+
+func (response DropJoinRequest204Response) VisitDropJoinRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DropJoinRequest401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DropJoinRequest401ApplicationProblemPlusJSONResponse) VisitDropJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropJoinRequest403ApplicationProblemPlusJSONResponse Problem
+
+func (response DropJoinRequest403ApplicationProblemPlusJSONResponse) VisitDropJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropJoinRequest404ApplicationProblemPlusJSONResponse Problem
+
+func (response DropJoinRequest404ApplicationProblemPlusJSONResponse) VisitDropJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DropJoinRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DropJoinRequestdefaultApplicationProblemPlusJSONResponse) VisitDropJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptJoinRequestRequestObject struct {
+	Slug    TeamSlug  `json:"slug"`
+	Account AccountID `json:"account"`
+	Body    *AcceptJoinRequestJSONRequestBody
+}
+
+type AcceptJoinRequestResponseObject interface {
+	VisitAcceptJoinRequestResponse(w http.ResponseWriter) error
+}
+
+type AcceptJoinRequest204Response struct {
+}
+
+func (response AcceptJoinRequest204Response) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AcceptJoinRequest400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptJoinRequest400ApplicationProblemPlusJSONResponse) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptJoinRequest401ApplicationProblemPlusJSONResponse Problem
+
+func (response AcceptJoinRequest401ApplicationProblemPlusJSONResponse) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptJoinRequest403ApplicationProblemPlusJSONResponse Problem
+
+func (response AcceptJoinRequest403ApplicationProblemPlusJSONResponse) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptJoinRequest404ApplicationProblemPlusJSONResponse Problem
+
+func (response AcceptJoinRequest404ApplicationProblemPlusJSONResponse) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptJoinRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AcceptJoinRequestdefaultApplicationProblemPlusJSONResponse) VisitAcceptJoinRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamMembersRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type ListTeamMembersResponseObject interface {
+	VisitListTeamMembersResponse(w http.ResponseWriter) error
+}
+
+type ListTeamMembers200JSONResponse TeamMemberList
+
+func (response ListTeamMembers200JSONResponse) VisitListTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamMembers404ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTeamMembers404ApplicationProblemPlusJSONResponse) VisitListTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeamMembersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTeamMembersdefaultApplicationProblemPlusJSONResponse) VisitListTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveTeamMemberRequestObject struct {
+	Slug    TeamSlug  `json:"slug"`
+	Account AccountID `json:"account"`
+}
+
+type RemoveTeamMemberResponseObject interface {
+	VisitRemoveTeamMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveTeamMember204Response struct {
+}
+
+func (response RemoveTeamMember204Response) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveTeamMember401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveTeamMember401ApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveTeamMember403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveTeamMember403ApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveTeamMember404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveTeamMember404ApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveTeamMember409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveTeamMember409ApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveTeamMemberdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamRoleRequestObject struct {
+	Slug    TeamSlug  `json:"slug"`
+	Account AccountID `json:"account"`
+	Body    *SetTeamRoleJSONRequestBody
+}
+
+type SetTeamRoleResponseObject interface {
+	VisitSetTeamRoleResponse(w http.ResponseWriter) error
+}
+
+type SetTeamRole204Response struct {
+}
+
+func (response SetTeamRole204Response) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetTeamRole400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetTeamRole400ApplicationProblemPlusJSONResponse) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamRole401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetTeamRole401ApplicationProblemPlusJSONResponse) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamRole403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetTeamRole403ApplicationProblemPlusJSONResponse) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamRole404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetTeamRole404ApplicationProblemPlusJSONResponse) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTeamRoledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetTeamRoledefaultApplicationProblemPlusJSONResponse) VisitSetTeamRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeamRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+	Body *HandOverTeamJSONRequestBody
+}
+
+type HandOverTeamResponseObject interface {
+	VisitHandOverTeamResponse(w http.ResponseWriter) error
+}
+
+type HandOverTeam204Response struct {
+}
+
+func (response HandOverTeam204Response) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type HandOverTeam400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response HandOverTeam400ApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeam401ApplicationProblemPlusJSONResponse Problem
+
+func (response HandOverTeam401ApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeam403ApplicationProblemPlusJSONResponse Problem
+
+func (response HandOverTeam403ApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeam404ApplicationProblemPlusJSONResponse Problem
+
+func (response HandOverTeam404ApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeam409ApplicationProblemPlusJSONResponse Problem
+
+func (response HandOverTeam409ApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverTeamdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response HandOverTeamdefaultApplicationProblemPlusJSONResponse) VisitHandOverTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateAccount Sign up with a password
@@ -2933,6 +4663,12 @@ type StrictServerInterface interface {
 	// SignUp Create the account and sign in
 	// (POST /sign-up)
 	SignUp(ctx context.Context, request SignUpRequestObject) (SignUpResponseObject, error)
+	// CheckTeamInvite Check a team invite
+	// (POST /team-invites/check)
+	CheckTeamInvite(ctx context.Context, request CheckTeamInviteRequestObject) (CheckTeamInviteResponseObject, error)
+	// JoinTeam Join a team through an invite
+	// (POST /team-invites/join)
+	JoinTeam(ctx context.Context, request JoinTeamRequestObject) (JoinTeamResponseObject, error)
 	// CreateTeam Create a team
 	// (POST /teams)
 	CreateTeam(ctx context.Context, request CreateTeamRequestObject) (CreateTeamResponseObject, error)
@@ -2945,6 +4681,39 @@ type StrictServerInterface interface {
 	// UpdateTeam Change a team's page and settings
 	// (PATCH /teams/{slug})
 	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
+	// ListTeamInvites List a team's invites
+	// (GET /teams/{slug}/invites)
+	ListTeamInvites(ctx context.Context, request ListTeamInvitesRequestObject) (ListTeamInvitesResponseObject, error)
+	// CreateTeamInvite Create a team invite
+	// (POST /teams/{slug}/invites)
+	CreateTeamInvite(ctx context.Context, request CreateTeamInviteRequestObject) (CreateTeamInviteResponseObject, error)
+	// EndTeamInvite End a team invite
+	// (DELETE /teams/{slug}/invites/{id})
+	EndTeamInvite(ctx context.Context, request EndTeamInviteRequestObject) (EndTeamInviteResponseObject, error)
+	// ListJoinRequests Who asks to join a team
+	// (GET /teams/{slug}/join-requests)
+	ListJoinRequests(ctx context.Context, request ListJoinRequestsRequestObject) (ListJoinRequestsResponseObject, error)
+	// AskToJoin Ask to join a team
+	// (POST /teams/{slug}/join-requests)
+	AskToJoin(ctx context.Context, request AskToJoinRequestObject) (AskToJoinResponseObject, error)
+	// DropJoinRequest Decline a join request, or take back your own
+	// (DELETE /teams/{slug}/join-requests/{account})
+	DropJoinRequest(ctx context.Context, request DropJoinRequestRequestObject) (DropJoinRequestResponseObject, error)
+	// AcceptJoinRequest Let someone who asked into the team
+	// (POST /teams/{slug}/join-requests/{account})
+	AcceptJoinRequest(ctx context.Context, request AcceptJoinRequestRequestObject) (AcceptJoinRequestResponseObject, error)
+	// ListTeamMembers Who is in a team
+	// (GET /teams/{slug}/members)
+	ListTeamMembers(ctx context.Context, request ListTeamMembersRequestObject) (ListTeamMembersResponseObject, error)
+	// RemoveTeamMember Remove a member, or leave
+	// (DELETE /teams/{slug}/members/{account})
+	RemoveTeamMember(ctx context.Context, request RemoveTeamMemberRequestObject) (RemoveTeamMemberResponseObject, error)
+	// SetTeamRole Change a member's role
+	// (PATCH /teams/{slug}/members/{account})
+	SetTeamRole(ctx context.Context, request SetTeamRoleRequestObject) (SetTeamRoleResponseObject, error)
+	// HandOverTeam Hand a team over
+	// (PUT /teams/{slug}/owner)
+	HandOverTeam(ctx context.Context, request HandOverTeamRequestObject) (HandOverTeamResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3523,6 +5292,68 @@ func (sh *strictHandler) SignUp(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// CheckTeamInvite operation middleware
+func (sh *strictHandler) CheckTeamInvite(w http.ResponseWriter, r *http.Request) {
+	var request CheckTeamInviteRequestObject
+
+	var body CheckTeamInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckTeamInvite(ctx, request.(CheckTeamInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckTeamInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckTeamInviteResponseObject); ok {
+		if err := validResponse.VisitCheckTeamInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinTeam operation middleware
+func (sh *strictHandler) JoinTeam(w http.ResponseWriter, r *http.Request) {
+	var request JoinTeamRequestObject
+
+	var body JoinTeamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinTeam(ctx, request.(JoinTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinTeamResponseObject); ok {
+		if err := validResponse.VisitJoinTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateTeam operation middleware
 func (sh *strictHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 	var request CreateTeamRequestObject
@@ -3555,7 +5386,7 @@ func (sh *strictHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteTeam operation middleware
-func (sh *strictHandler) DeleteTeam(w http.ResponseWriter, r *http.Request, slug string) {
+func (sh *strictHandler) DeleteTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
 	var request DeleteTeamRequestObject
 
 	request.Slug = slug
@@ -3581,7 +5412,7 @@ func (sh *strictHandler) DeleteTeam(w http.ResponseWriter, r *http.Request, slug
 }
 
 // GetTeam operation middleware
-func (sh *strictHandler) GetTeam(w http.ResponseWriter, r *http.Request, slug string) {
+func (sh *strictHandler) GetTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
 	var request GetTeamRequestObject
 
 	request.Slug = slug
@@ -3607,7 +5438,7 @@ func (sh *strictHandler) GetTeam(w http.ResponseWriter, r *http.Request, slug st
 }
 
 // UpdateTeam operation middleware
-func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, slug string) {
+func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
 	var request UpdateTeamRequestObject
 
 	request.Slug = slug
@@ -3639,102 +5470,447 @@ func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, slug
 	}
 }
 
+// ListTeamInvites operation middleware
+func (sh *strictHandler) ListTeamInvites(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request ListTeamInvitesRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTeamInvites(ctx, request.(ListTeamInvitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeamInvites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamInvitesResponseObject); ok {
+		if err := validResponse.VisitListTeamInvitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTeamInvite operation middleware
+func (sh *strictHandler) CreateTeamInvite(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request CreateTeamInviteRequestObject
+
+	request.Slug = slug
+
+	var body CreateTeamInviteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTeamInvite(ctx, request.(CreateTeamInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTeamInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTeamInviteResponseObject); ok {
+		if err := validResponse.VisitCreateTeamInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndTeamInvite operation middleware
+func (sh *strictHandler) EndTeamInvite(w http.ResponseWriter, r *http.Request, slug TeamSlug, id openapi_types.UUID) {
+	var request EndTeamInviteRequestObject
+
+	request.Slug = slug
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndTeamInvite(ctx, request.(EndTeamInviteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndTeamInvite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndTeamInviteResponseObject); ok {
+		if err := validResponse.VisitEndTeamInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJoinRequests operation middleware
+func (sh *strictHandler) ListJoinRequests(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request ListJoinRequestsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListJoinRequests(ctx, request.(ListJoinRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJoinRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJoinRequestsResponseObject); ok {
+		if err := validResponse.VisitListJoinRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AskToJoin operation middleware
+func (sh *strictHandler) AskToJoin(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request AskToJoinRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AskToJoin(ctx, request.(AskToJoinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AskToJoin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AskToJoinResponseObject); ok {
+		if err := validResponse.VisitAskToJoinResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DropJoinRequest operation middleware
+func (sh *strictHandler) DropJoinRequest(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID) {
+	var request DropJoinRequestRequestObject
+
+	request.Slug = slug
+	request.Account = account
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DropJoinRequest(ctx, request.(DropJoinRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DropJoinRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DropJoinRequestResponseObject); ok {
+		if err := validResponse.VisitDropJoinRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptJoinRequest operation middleware
+func (sh *strictHandler) AcceptJoinRequest(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID) {
+	var request AcceptJoinRequestRequestObject
+
+	request.Slug = slug
+	request.Account = account
+
+	var body AcceptJoinRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptJoinRequest(ctx, request.(AcceptJoinRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptJoinRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptJoinRequestResponseObject); ok {
+		if err := validResponse.VisitAcceptJoinRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeamMembers operation middleware
+func (sh *strictHandler) ListTeamMembers(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request ListTeamMembersRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTeamMembers(ctx, request.(ListTeamMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeamMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamMembersResponseObject); ok {
+		if err := validResponse.VisitListTeamMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveTeamMember operation middleware
+func (sh *strictHandler) RemoveTeamMember(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID) {
+	var request RemoveTeamMemberRequestObject
+
+	request.Slug = slug
+	request.Account = account
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveTeamMember(ctx, request.(RemoveTeamMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveTeamMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveTeamMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveTeamMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetTeamRole operation middleware
+func (sh *strictHandler) SetTeamRole(w http.ResponseWriter, r *http.Request, slug TeamSlug, account AccountID) {
+	var request SetTeamRoleRequestObject
+
+	request.Slug = slug
+	request.Account = account
+
+	var body SetTeamRoleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetTeamRole(ctx, request.(SetTeamRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetTeamRole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetTeamRoleResponseObject); ok {
+		if err := validResponse.VisitSetTeamRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HandOverTeam operation middleware
+func (sh *strictHandler) HandOverTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request HandOverTeamRequestObject
+
+	request.Slug = slug
+
+	var body HandOverTeamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.HandOverTeam(ctx, request.(HandOverTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HandOverTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HandOverTeamResponseObject); ok {
+		if err := validResponse.VisitHandOverTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"0e2H2/8fAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

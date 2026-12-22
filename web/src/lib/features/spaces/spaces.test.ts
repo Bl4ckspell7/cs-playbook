@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 
 import type { Team } from "./api.js";
 import { currentTeam, teamHref, teamSectionHref, underSlug } from "./current.js";
-import { canDelete, canManage } from "./roles.js";
+import { canDelete, canManage, rolesFor } from "./roles.js";
 import {
   aboutProblem,
   changeOf,
   follow,
   formOf,
+  inviteCode,
   isDiscordInvite,
   isTag,
   linkLabelProblem,
@@ -49,6 +50,44 @@ test("owners and admins manage a team, only the owner deletes it", () => {
   expect(
     ["owner", "admin", "editor", "viewer", undefined].map((r) => canDelete(r as never)),
   ).toEqual([true, false, false, false, false]);
+});
+
+test("the owner changes everyone else, admins only editors and viewers", () => {
+  const all = ["owner", "admin", "editor", "viewer"] as const;
+  const changes = (by: (typeof all)[number] | undefined) =>
+    all.filter((member) => rolesFor(by, member).length > 0);
+  expect(changes("owner")).toEqual(["admin", "editor", "viewer"]);
+  expect(changes("admin")).toEqual(["editor", "viewer"]);
+  expect(changes("editor")).toEqual([]);
+  expect(changes("viewer")).toEqual([]);
+  expect(changes(undefined)).toEqual([]);
+  expect(rolesFor("owner", "viewer")).toEqual(["admin", "editor", "viewer"]);
+  expect(rolesFor("admin", "viewer")).toEqual(["editor", "viewer"]);
+});
+
+test("the code comes out of a team invite's link", () => {
+  const code = "Zk3_x-9aQw7Lr0Ty5Ub2Ve";
+  for (const link of [
+    `https://cs.example.org/teams/join#${code}`,
+    ` https://cs.example.org/teams/join/?utm_source=chat#${code} `,
+    `cs.example.org/teams/join#${code}`,
+    `localhost:5173/teams/join#${code}`,
+    `/teams/join#${code}`,
+    code,
+  ]) {
+    expect(inviteCode(link)).toBe(code);
+  }
+  for (const other of [
+    "",
+    "https://cs.example.org/teams/join",
+    `https://cs.example.org/join#${code}`,
+    `https://cs.example.org/reset#${code}`,
+    `https://cs.example.org/teams/join#${code}x`,
+    `https://cs.example.org/teams/join#${code.slice(1)}`,
+    "https://discord.gg/abc123",
+  ]) {
+    expect(inviteCode(other)).toBeUndefined();
+  }
 });
 
 test("an address is suggested from the name", () => {
@@ -154,6 +193,8 @@ const team: Team = {
   links: [{ label: "Site", url: "https://example.com" }],
   discordInvite: "",
   public: false,
+  acceptsRequests: false,
+  requested: false,
   role: "owner",
   members: 1,
 };

@@ -464,13 +464,7 @@ paths:
           $ref: "#/components/responses/Problem"
   /teams/{slug}:
     parameters:
-      - name: slug
-        in: path
-        required: true
-        description: The team's address, or one of its last 3 old ones.
-        schema:
-          type: string
-          maxLength: 64
+      - $ref: "#/components/parameters/TeamSlug"
     get:
       operationId: getTeam
       summary: A team's page
@@ -537,6 +531,334 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/members:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    get:
+      operationId: listTeamMembers
+      summary: Who is in a team
+      description: |
+        For members by role and name, with everything about each. Anyone else who can see the team's page
+        gets the display names only.
+      tags: [teams]
+      security: []
+      responses:
+        "200":
+          description: The members.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMemberList"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/members/{account}:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+      - $ref: "#/components/parameters/AccountID"
+    patch:
+      operationId: setTeamRole
+      summary: Change a member's role
+      description: |
+        The owner changes everyone else, admins only editors and viewers. An admin who becomes less than
+        that loses the invites they made.
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamRoleChange"
+      responses:
+        "204":
+          description: Changed.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeTeamMember
+      summary: Remove a member, or leave
+      description: |
+        With the account's own id it leaves the team, which everyone but the owner can (409, code
+        `owner-stays`). The owner removes everyone else, admins only editors and viewers. Invites from
+        before a removal don't let the person back in. The invites they made end either way.
+      tags: [teams]
+      responses:
+        "204":
+          description: Not in the team any more.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/owner:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    put:
+      operationId: handOverTeam
+      summary: Hand a team over
+      description: |
+        Makes another member the owner and the old owner an admin. Only for the owner, within 10 minutes of
+        signing in (403, code `sign-in-again`). Refused when the member owns 10 teams (409, code
+        `too-many-teams`).
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamHandOver"
+      responses:
+        "204":
+          description: Handed over.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/invites:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    get:
+      operationId: listTeamInvites
+      summary: List a team's invites
+      description: For the owner and admins. Only the ones that still work, the newest first.
+      tags: [teams]
+      responses:
+        "200":
+          description: The invites, without their links.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInviteList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createTeamInvite
+      summary: Create a team invite
+      description: |
+        For the owner and admins. Its link lets accounts join; it doesn't create any. The code is stored
+        hashed: this answer is the only place its link appears. A team has at most 20 open invites (409,
+        code `too-many-invites`).
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInviteRequest"
+      responses:
+        "201":
+          description: The new invite and its link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedTeamInvite"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/invites/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: endTeamInvite
+      summary: End a team invite
+      tags: [teams]
+      responses:
+        "204":
+          description: The link doesn't work any more.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/join-requests:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    get:
+      operationId: listJoinRequests
+      summary: Who asks to join a team
+      description: For the owner and admins. The longest waiting first.
+      tags: [teams]
+      responses:
+        "200":
+          description: The open requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinRequestList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: askToJoin
+      summary: Ask to join a team
+      description: |
+        For a public team that takes requests (409 otherwise). Asking twice, or as a member, changes
+        nothing.
+      tags: [teams]
+      responses:
+        "204":
+          description: The team's owner and admins see the request.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/join-requests/{account}:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+      - $ref: "#/components/parameters/AccountID"
+    post:
+      operationId: acceptJoinRequest
+      summary: Let someone who asked into the team
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinRequestAnswer"
+      responses:
+        "204":
+          description: They are in the team.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: dropJoinRequest
+      summary: Decline a join request, or take back your own
+      description: They can ask again.
+      tags: [teams]
+      responses:
+        "204":
+          description: The request is gone.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /team-invites/check:
+    post:
+      operationId: checkTeamInvite
+      summary: Check a team invite
+      description: |
+        Answers for an invite that still works, and with a 410 for any other code. The code travels in the
+        body, never in a URL, so no access log keeps it.
+      tags: [teams]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInviteCode"
+      responses:
+        "200":
+          description: The invite works.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInviteCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "410":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /team-invites/join:
+    post:
+      operationId: joinTeam
+      summary: Join a team through an invite
+      description: |
+        For someone who is in the team already nothing changes, and the invite isn't used. Someone the team
+        removed after the invite was made is refused (403, code `removed`).
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInviteCode"
+      responses:
+        "200":
+          description: The team, joined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "410":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -637,6 +959,23 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+  parameters:
+    TeamSlug:
+      name: slug
+      in: path
+      required: true
+      description: The team's address, or one of its last 3 old ones.
+      schema:
+        type: string
+        maxLength: 64
+    AccountID:
+      name: account
+      in: path
+      required: true
+      description: The id of the person's account.
+      schema:
+        type: string
+        format: uuid
   schemas:
     Problem:
       type: object
@@ -973,7 +1312,8 @@ components:
           description: A web address with `https://` or `http://`, up to 500 characters.
     Team:
       type: object
-      required: [id, slug, name, tag, about, links, discordInvite, public]
+      required:
+        [id, slug, name, tag, about, links, discordInvite, public, acceptsRequests, members, requested]
       properties:
         id:
           type: string
@@ -999,12 +1339,21 @@ components:
           description: "`https://discord.gg/…`, or empty."
         public:
           type: boolean
-          description: Whether people outside the team can see this page.
-        role:
-          $ref: "#/components/schemas/TeamRole"
+          description: Whether people outside the team can see this page, and who is in it.
+        acceptsRequests:
+          type: boolean
+          description: Whether people can ask to join, as long as the page is public.
         members:
           type: integer
-          description: How many people are in the team. Like `role`, missing for someone outside it.
+          description: How many people are in the team.
+        role:
+          $ref: "#/components/schemas/TeamRole"
+        requested:
+          type: boolean
+          description: Whether this account has asked to join and waits for the answer.
+        openRequests:
+          type: integer
+          description: How many people ask to join. Only for the owner and admins.
     TeamChange:
       type: object
       properties:
@@ -1033,6 +1382,179 @@ components:
           description: An invite link of `discord.gg` or `discord.com/invite`; empty for none.
         public:
           type: boolean
+        acceptsRequests:
+          type: boolean
+    TeamMember:
+      type: object
+      required: [displayName]
+      description: Someone outside the team gets only the `displayName`.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The account's id.
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/TeamRole"
+        joinedAt:
+          type: string
+          format: date-time
+    TeamMemberList:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMember"
+    TeamRoleChange:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [admin, editor, viewer]
+    TeamHandOver:
+      type: object
+      required: [account]
+      properties:
+        account:
+          type: string
+          format: uuid
+          description: The member who becomes the owner.
+    JoinRole:
+      type: string
+      enum: [editor, viewer]
+      description: A role people can join with. Admins are made later, by the owner.
+    TeamInvite:
+      type: object
+      required: [id, note, role, maxUses, uses, createdBy, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        note:
+          type: string
+        role:
+          $ref: "#/components/schemas/JoinRole"
+        maxUses:
+          type: [integer, "null"]
+          description: How many people can join with it; null for any number.
+        uses:
+          type: integer
+        createdBy:
+          type: string
+          description: The username of the member who made it.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+          description: Null when it works until someone ends it.
+    TeamInviteList:
+      type: object
+      required: [invites]
+      properties:
+        invites:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamInvite"
+    TeamInviteRequest:
+      type: object
+      required: [role]
+      properties:
+        note:
+          type: string
+          maxLength: 200
+          description: Who it is for; up to 80 characters.
+        role:
+          $ref: "#/components/schemas/JoinRole"
+        expiresInDays:
+          type: integer
+          description: 1, 7 or 30. Missing for an invite that works until someone ends it.
+        maxUses:
+          type: integer
+          description: 1 to 50 people. Missing for any number.
+    CreatedTeamInvite:
+      type: object
+      required: [invite, url]
+      properties:
+        invite:
+          $ref: "#/components/schemas/TeamInvite"
+        url:
+          type: string
+          format: uri
+    TeamInviteCode:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          description: The part of the invite's link after `#`.
+    InvitedTeam:
+      type: object
+      required: [id, slug, name, tag, public]
+      description: What whoever has the link learns about the team, a private one included.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the team's space.
+        slug:
+          type: string
+        name:
+          type: string
+        tag:
+          type: string
+          description: Empty for a team without one.
+        public:
+          type: boolean
+          description: Whether its page names its members to everyone.
+    TeamInviteCheck:
+      type: object
+      required: [team, role, expiresAt]
+      properties:
+        team:
+          $ref: "#/components/schemas/InvitedTeam"
+        role:
+          $ref: "#/components/schemas/JoinRole"
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+    JoinRequest:
+      type: object
+      required: [account, username, displayName, createdAt]
+      properties:
+        account:
+          type: string
+          format: uuid
+          description: The account's id.
+        username:
+          type: string
+        displayName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    JoinRequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinRequest"
+    JoinRequestAnswer:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/JoinRole"
     InviteCode:
       type: object
       required: [code]

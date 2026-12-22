@@ -305,7 +305,7 @@ export interface paths {
             header?: never;
             path: {
                 /** @description The team's address, or one of its last 3 old ones. */
-                slug: string;
+                slug: components["parameters"]["TeamSlug"];
             };
             cookie?: never;
         };
@@ -331,6 +331,233 @@ export interface paths {
          *     old ones leading to the team; one another team holds is refused (409, code `slug-taken`).
          */
         patch: operations["updateTeam"];
+        trace?: never;
+    };
+    "/teams/{slug}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who is in a team
+         * @description For members by role and name, with everything about each. Anyone else who can see the team's page
+         *     gets the display names only.
+         */
+        get: operations["listTeamMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/members/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member, or leave
+         * @description With the account's own id it leaves the team, which everyone but the owner can (409, code
+         *     `owner-stays`). The owner removes everyone else, admins only editors and viewers. Invites from
+         *     before a removal don't let the person back in. The invites they made end either way.
+         */
+        delete: operations["removeTeamMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role
+         * @description The owner changes everyone else, admins only editors and viewers. An admin who becomes less than
+         *     that loses the invites they made.
+         */
+        patch: operations["setTeamRole"];
+        trace?: never;
+    };
+    "/teams/{slug}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand a team over
+         * @description Makes another member the owner and the old owner an admin. Only for the owner, within 10 minutes of
+         *     signing in (403, code `sign-in-again`). Refused when the member owns 10 teams (409, code
+         *     `too-many-teams`).
+         */
+        put: operations["handOverTeam"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a team's invites
+         * @description For the owner and admins. Only the ones that still work, the newest first.
+         */
+        get: operations["listTeamInvites"];
+        put?: never;
+        /**
+         * Create a team invite
+         * @description For the owner and admins. Its link lets accounts join; it doesn't create any. The code is stored
+         *     hashed: this answer is the only place its link appears. A team has at most 20 open invites (409,
+         *     code `too-many-invites`).
+         */
+        post: operations["createTeamInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End a team invite */
+        delete: operations["endTeamInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/join-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who asks to join a team
+         * @description For the owner and admins. The longest waiting first.
+         */
+        get: operations["listJoinRequests"];
+        put?: never;
+        /**
+         * Ask to join a team
+         * @description For a public team that takes requests (409 otherwise). Asking twice, or as a member, changes
+         *     nothing.
+         */
+        post: operations["askToJoin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/join-requests/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let someone who asked into the team */
+        post: operations["acceptJoinRequest"];
+        /**
+         * Decline a join request, or take back your own
+         * @description They can ask again.
+         */
+        delete: operations["dropJoinRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-invites/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a team invite
+         * @description Answers for an invite that still works, and with a 410 for any other code. The code travels in the
+         *     body, never in a URL, so no access log keeps it.
+         */
+        post: operations["checkTeamInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-invites/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a team through an invite
+         * @description For someone who is in the team already nothing changes, and the invite isn't used. Someone the team
+         *     removed after the invite was made is refused (403, code `removed`).
+         */
+        post: operations["joinTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/invites": {
@@ -577,11 +804,17 @@ export interface components {
             links: components["schemas"]["TeamLink"][];
             /** @description `https://discord.gg/…`, or empty. */
             discordInvite: string;
-            /** @description Whether people outside the team can see this page. */
+            /** @description Whether people outside the team can see this page, and who is in it. */
             public: boolean;
+            /** @description Whether people can ask to join, as long as the page is public. */
+            acceptsRequests: boolean;
+            /** @description How many people are in the team. */
+            members: number;
             role?: components["schemas"]["TeamRole"];
-            /** @description How many people are in the team. Like `role`, missing for someone outside it. */
-            members?: number;
+            /** @description Whether this account has asked to join and waits for the answer. */
+            requested: boolean;
+            /** @description How many people ask to join. Only for the owner and admins. */
+            openRequests?: number;
         };
         TeamChange: {
             name?: string;
@@ -594,6 +827,115 @@ export interface components {
             /** @description An invite link of `discord.gg` or `discord.com/invite`; empty for none. */
             discordInvite?: string;
             public?: boolean;
+            acceptsRequests?: boolean;
+        };
+        /** @description Someone outside the team gets only the `displayName`. */
+        TeamMember: {
+            /**
+             * Format: uuid
+             * @description The account's id.
+             */
+            id?: string;
+            username?: string;
+            displayName: string;
+            role?: components["schemas"]["TeamRole"];
+            /** Format: date-time */
+            joinedAt?: string;
+        };
+        TeamMemberList: {
+            members: components["schemas"]["TeamMember"][];
+        };
+        TeamRoleChange: {
+            /** @enum {string} */
+            role: "admin" | "editor" | "viewer";
+        };
+        TeamHandOver: {
+            /**
+             * Format: uuid
+             * @description The member who becomes the owner.
+             */
+            account: string;
+        };
+        /**
+         * @description A role people can join with. Admins are made later, by the owner.
+         * @enum {string}
+         */
+        JoinRole: "editor" | "viewer";
+        TeamInvite: {
+            /** Format: uuid */
+            id: string;
+            note: string;
+            role: components["schemas"]["JoinRole"];
+            /** @description How many people can join with it; null for any number. */
+            maxUses: number | null;
+            uses: number;
+            /** @description The username of the member who made it. */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Null when it works until someone ends it.
+             */
+            expiresAt: string | null;
+        };
+        TeamInviteList: {
+            invites: components["schemas"]["TeamInvite"][];
+        };
+        TeamInviteRequest: {
+            /** @description Who it is for; up to 80 characters. */
+            note?: string;
+            role: components["schemas"]["JoinRole"];
+            /** @description 1, 7 or 30. Missing for an invite that works until someone ends it. */
+            expiresInDays?: number;
+            /** @description 1 to 50 people. Missing for any number. */
+            maxUses?: number;
+        };
+        CreatedTeamInvite: {
+            invite: components["schemas"]["TeamInvite"];
+            /** Format: uri */
+            url: string;
+        };
+        TeamInviteCode: {
+            /** @description The part of the invite's link after `#`. */
+            code: string;
+        };
+        /** @description What whoever has the link learns about the team, a private one included. */
+        InvitedTeam: {
+            /**
+             * Format: uuid
+             * @description The id of the team's space.
+             */
+            id: string;
+            slug: string;
+            name: string;
+            /** @description Empty for a team without one. */
+            tag: string;
+            /** @description Whether its page names its members to everyone. */
+            public: boolean;
+        };
+        TeamInviteCheck: {
+            team: components["schemas"]["InvitedTeam"];
+            role: components["schemas"]["JoinRole"];
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
+        JoinRequest: {
+            /**
+             * Format: uuid
+             * @description The account's id.
+             */
+            account: string;
+            username: string;
+            displayName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JoinRequestList: {
+            requests: components["schemas"]["JoinRequest"][];
+        };
+        JoinRequestAnswer: {
+            role: components["schemas"]["JoinRole"];
         };
         InviteCode: {
             /** @description The part of the invite link after `#`. */
@@ -662,7 +1004,12 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description The team's address, or one of its last 3 old ones. */
+        TeamSlug: string;
+        /** @description The id of the person's account. */
+        AccountID: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -1118,7 +1465,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The team's address, or one of its last 3 old ones. */
-                slug: string;
+                slug: components["parameters"]["TeamSlug"];
             };
             cookie?: never;
         };
@@ -1143,7 +1490,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The team's address, or one of its last 3 old ones. */
-                slug: string;
+                slug: components["parameters"]["TeamSlug"];
             };
             cookie?: never;
         };
@@ -1168,7 +1515,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description The team's address, or one of its last 3 old ones. */
-                slug: string;
+                slug: components["parameters"]["TeamSlug"];
             };
             cookie?: never;
         };
@@ -1192,6 +1539,375 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTeamMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMemberList"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not in the team any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setTeamRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamRoleChange"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    handOverTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamHandOver"];
+            };
+        };
+        responses: {
+            /** @description Handed over. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTeamInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invites, without their links. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInviteList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    createTeamInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The new invite and its link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTeamInvite"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    endTeamInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link doesn't work any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listJoinRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinRequestList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    askToJoin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team's owner and admins see the request. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    acceptJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequestAnswer"];
+            };
+        };
+        responses: {
+            /** @description They are in the team. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    dropJoinRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                /** @description The id of the person's account. */
+                account: components["parameters"]["AccountID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkTeamInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInviteCode"];
+            };
+        };
+        responses: {
+            /** @description The invite works. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInviteCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    joinTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInviteCode"];
+            };
+        };
+        responses: {
+            /** @description The team, joined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
