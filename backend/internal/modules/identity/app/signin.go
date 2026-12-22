@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/domain"
@@ -70,6 +71,9 @@ const (
 	InviteGone                     // a new person whose invite stopped working meanwhile
 	Expired                        // no flow for this browser, or it ran out
 	Failed                         // the provider's answer didn't check out
+	Linked                         // a link flow: the login belongs to the account now
+	LinkTaken                      // a link flow: the login belongs to another account
+	HasProvider                    // a link flow: the account has another login of this provider
 )
 
 // NewSession is a session to put in a cookie.
@@ -80,7 +84,9 @@ type NewSession struct {
 
 // Completed says where the browser goes after the provider's answer.
 type Completed struct {
-	Outcome  Outcome
+	Outcome Outcome
+	// Link is set for the answer to a link flow, which goes back to the settings, not to sign-in.
+	Link     bool
 	ReturnTo string
 	Session  NewSession // for SignedIn
 	// SignUpExpiresAt is how long the state cookie must now last, for NeedsSignUp.
@@ -99,22 +105,31 @@ type CompleteSignIn struct {
 // the sign-up. An error is an internal one; every expected failure is an Outcome.
 func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Completed, error) {
 	state := in.Query.Get("state")
+	// A link flow's state says so: its answer goes back to the settings even when the flow is gone.
+	var base Completed
+	if strings.HasPrefix(state, linkState) {
+		base = Completed{Link: true, ReturnTo: linkReturn}
+	}
 	if in.CookieState == "" || subtle.ConstantTimeCompare([]byte(state), []byte(in.CookieState)) != 1 {
-		return Completed{Outcome: Expired}, nil
+		base.Outcome = Expired
+		return base, nil
 	}
 	now := s.now()
 	f, err := s.store.FlowByState(ctx, token.Hash(state), now, false)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return Completed{Outcome: Expired}, nil
+		base.Outcome = Expired
+		return base, nil
 	case err != nil:
-		return Completed{}, err
-	case f.Provider != in.Provider || f.Subject != "": // another provider's flow, or an answer replayed
-		return Completed{Outcome: Expired, ReturnTo: f.ReturnTo}, nil
+		return base, err
+	}
+	link := f.LinkAccount != nil
+	if f.Provider != in.Provider || f.Subject != "" { // another provider's flow, or an answer replayed
+		return Completed{Outcome: Expired, Link: link, ReturnTo: f.ReturnTo}, nil
 	}
 	p, ok := s.providers[f.Provider]
 	if !ok {
-		return Completed{Outcome: Failed, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
+		return Completed{Outcome: Failed, Link: link, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
 	}
 
 	ext, err := p.Verify(ctx, VerifyInput{State: state, Callback: s.callback(p.Name()), Query: in.Query})
@@ -123,7 +138,13 @@ func (s *Service) CompleteSignIn(ctx context.Context, in CompleteSignIn) (Comple
 	}
 	if err != nil {
 		s.logger.WarnContext(ctx, "sign-in answer rejected", "provider", p.Name(), "err", err)
-		return Completed{Outcome: Failed, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
+		return Completed{Outcome: Failed, Link: link, ReturnTo: f.ReturnTo}, s.store.DeleteFlow(ctx, f.ID)
+	}
+	if link {
+		return s.completeLink(ctx, f, state, ext.Subject, now, in.OldSession)
+	}
+	if ext.Name == "" && f.InviteID != nil {
+		ext.Name = s.findName(ctx, p, ext.Subject)
 	}
 
 	done := Completed{ReturnTo: f.ReturnTo}

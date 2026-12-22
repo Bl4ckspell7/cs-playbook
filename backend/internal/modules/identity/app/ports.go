@@ -14,6 +14,7 @@ var (
 	ErrNotFound      = errors.New("identity: not found")
 	ErrUsernameTaken = errors.New("identity: username taken")
 	ErrLoginTaken    = errors.New("identity: login belongs to another account")
+	ErrProviderTaken = errors.New("identity: the account has a login of this provider already")
 )
 
 // Store keeps accounts, logins, passwords, sessions, sign-in flows, invites and the sign-in throttle.
@@ -26,8 +27,16 @@ type Store interface {
 	// AccountByUsername finds an account by its username, ignoring case.
 	AccountByUsername(ctx context.Context, username string) (Account, error)
 	CreateAccount(ctx context.Context, a NewAccount) (Account, error)
+	// CreateLogin fails with ErrLoginTaken or ErrProviderTaken.
 	CreateLogin(ctx context.Context, provider, subject string, account uuid.UUID) error
 	TouchLogin(ctx context.Context, provider, subject string, now time.Time) error
+	// LoginsOf returns the account's logins, sorted by provider.
+	LoginsOf(ctx context.Context, account uuid.UUID) ([]Login, error)
+	// DeleteLogin reports whether the account had a login of this provider.
+	DeleteLogin(ctx context.Context, account uuid.UUID, provider string) (bool, error)
+	// LockAccount holds the account's row until the transaction ends, so changes to its sign-in
+	// methods take turns; only inside InTx.
+	LockAccount(ctx context.Context, account uuid.UUID) error
 	GrantAdmin(ctx context.Context, account uuid.UUID, by *uuid.UUID) error
 	AdminExists(ctx context.Context) (bool, error)
 	// AccountCreated records the event in the outbox; only inside InTx.
@@ -35,6 +44,7 @@ type Store interface {
 
 	// PasswordHash returns the account's password hash; ErrNotFound when it has no password.
 	PasswordHash(ctx context.Context, account uuid.UUID) (string, error)
+	HasPassword(ctx context.Context, account uuid.UUID) (bool, error)
 	SetPassword(ctx context.Context, account uuid.UUID, hash string, now time.Time) error
 	// PasswordUsed records a sign-in with the password, whose hash was verified; a rehash that isn't
 	// empty replaces it. It reports false, and changes nothing, when the stored hash isn't verified
@@ -73,6 +83,8 @@ type Store interface {
 	DeleteSession(ctx context.Context, tokenHash []byte) error
 	// DeleteSessionsOf signs the account out everywhere.
 	DeleteSessionsOf(ctx context.Context, account uuid.UUID) error
+	// DeleteOtherSessions signs the account out everywhere but in the session keep.
+	DeleteOtherSessions(ctx context.Context, account uuid.UUID, keep []byte) error
 
 	// CreateFlow also deletes every expired flow.
 	CreateFlow(ctx context.Context, stateHash []byte, f Flow, now time.Time) error
@@ -136,4 +148,11 @@ type LoginProvider interface {
 	Start(ctx context.Context, in StartInput) (string, error)
 	// Verify checks the provider's answer and returns who signed in.
 	Verify(ctx context.Context, in VerifyInput) (External, error)
+}
+
+// NameFinder is a provider whose answer carries no name, but that can look one up: Verify leaves
+// External.Name empty, and the sign-up form asks FindName.
+type NameFinder interface {
+	// FindName returns the name of the person with this subject; "" when it has none to offer.
+	FindName(ctx context.Context, subject string) (string, error)
 }

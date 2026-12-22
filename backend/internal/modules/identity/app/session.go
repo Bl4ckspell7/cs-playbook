@@ -48,7 +48,10 @@ func (s *Service) Authenticate(ctx context.Context, sessionToken string) (auth A
 	if err != nil {
 		return Authenticated{}, false, err
 	}
-	auth = Authenticated{Actor: actor.Actor{AccountID: sess.AccountID, Admin: sess.Admin}, ExpiresAt: sess.ExpiresAt}
+	auth = Authenticated{
+		Actor:     actor.Actor{AccountID: sess.AccountID, Admin: sess.Admin, SignedInAt: sess.SignedInAt},
+		ExpiresAt: sess.ExpiresAt,
+	}
 	if now.Sub(sess.LastSeenAt) >= sessionRefresh {
 		auth.Extended, auth.ExpiresAt = true, now.Add(SessionLifetime)
 		if err := s.store.ExtendSession(ctx, sess.ID, now, auth.ExpiresAt); err != nil {

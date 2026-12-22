@@ -39,19 +39,30 @@ type Session struct {
 	ID         uuid.UUID
 	AccountID  uuid.UUID
 	Admin      bool
+	SignedInAt time.Time // every sign-in makes a new session
 	LastSeenAt time.Time
 	ExpiresAt  time.Time
 }
 
 // Flow is a sign-in in progress. Subject and Name are empty until the provider has answered.
 type Flow struct {
-	ID        uuid.UUID
-	Provider  string
-	ReturnTo  string
-	InviteID  *uuid.UUID
-	Subject   string
-	Name      string
-	ExpiresAt time.Time
+	ID       uuid.UUID
+	Provider string
+	ReturnTo string
+	InviteID *uuid.UUID
+	// LinkAccount is set for a flow that adds the login to this account instead of signing in.
+	LinkAccount *uuid.UUID
+	Subject     string
+	Name        string
+	ExpiresAt   time.Time
+}
+
+// Login is a sign-in method of an account at a provider.
+type Login struct {
+	Provider   string
+	Subject    string // the provider's id for the person, such as a SteamID64
+	LinkedAt   time.Time
+	LastUsedAt time.Time
 }
 
 // Invite lets people sign up.

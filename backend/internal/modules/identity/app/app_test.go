@@ -58,7 +58,10 @@ type harness struct {
 	now    time.Time
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
+
+// newHarnessWith also offers the extra providers, and gives the service the store wrap returns.
+func newHarnessWith(t *testing.T, wrap func(app.Store) app.Store, extra ...app.LoginProvider) *harness {
 	t.Helper()
 	h := &harness{t: t, pool: pgtest.New(t), hasher: &fakeHasher{}, now: time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)}
 	registry, err := events.NewRegistry()
@@ -66,9 +69,12 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	// No subscribers: Publish writes the outbox row and queues nothing, so no job client is needed.
-	store := postgres.New(h.pool, events.NewPublisher(registry, nil))
+	var store app.Store = postgres.New(h.pool, events.NewPublisher(registry, nil))
+	if wrap != nil {
+		store = wrap(store)
+	}
 	h.svc, err = app.New(app.Options{
-		Store: store, Providers: []app.LoginProvider{fake{"test"}, fake{"other"}},
+		Store: store, Providers: append([]app.LoginProvider{fake{"test"}, fake{"other"}}, extra...),
 		Hasher: h.hasher, Common: commonList{"qwerty123456": true},
 		PublicURL: publicURL, Now: func() time.Time { return h.now },
 	})
