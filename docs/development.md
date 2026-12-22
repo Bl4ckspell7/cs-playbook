@@ -37,9 +37,9 @@ Open the app at http://localhost:5173: Vite sends `/api` and `/auth` to the Go s
   - `src/lib/design`, `src/lib/icons`, `src/lib/brand`: copies from the design handoff.
   - `messages/{en,de}.json`: the texts, compiled by Paraglide.
 - `backend/internal/cli`: the commands and the wiring between packages.
-- `backend/internal/platform`: config, logging, database, HTTP plumbing, jobs (River), migrations, random tokens, and the request's `actor`.
-- `backend/internal/modules/<name>/{domain,app,adapters}`: a module. `domain` holds the rules (standard library only), `app` the use cases and the ports they need, `adapters` Postgres (sqlc), HTTP and the rest. The first is `identity`: accounts, sign-in, sessions and invites.
-- `backend/internal/events`: the outbox. A use case publishes events in its own transaction; each subscriber gets them through its own River job.
+- `backend/internal/platform`: config, logging, database, HTTP plumbing, jobs (River), migrations, random tokens, the request's `actor`, and `policy`, which role may do what in a team.
+- `backend/internal/modules/<name>/{domain,app,adapters}`: a module. `domain` holds the rules (standard library only), `app` the use cases and the ports they need, `adapters` Postgres (sqlc), HTTP and the rest. `identity` has accounts, sign-in, sessions and invites; `spaces` has personal spaces and teams.
+- `backend/internal/events`: the outbox. A use case publishes events in its own transaction; each subscriber gets them through its own River job, or inside that transaction (`Within`) when the change must not exist without its effect.
 - `backend/migrations`: goose migrations, `NNNNN_<module>_<what>.sql`. Each module owns a Postgres schema.
 
 ## API
@@ -106,6 +106,18 @@ Each instance needs its own, also for trying Discord sign-in with `make dev`:
 2. Add the redirect `<public URL>/auth/discord/callback`, for `make dev` `http://localhost:5173/auth/discord/callback`. It has to match exactly.
 3. Set `CSP_DISCORD_CLIENT_ID` to the client ID, and save the client secret to a file that `CSP_DISCORD_CLIENT_SECRET_FILE` names.
 
+## Spaces and teams
+
+All content belongs to a space: an account's personal space or a team. The `spaces` module owns both.
+
+- **Personal spaces:** every account has one from the moment it exists. `spaces` listens to `identity.account_created` with a `Within` subscriber, so the space is made in the sign-up's transaction, and a sign-up whose space can't be made doesn't happen.
+- **Roles:** owner, admin, editor and viewer. `platform/policy` holds the table of what each may do, and every use case asks it, never the role itself: `policy.Can(role, policy.Edit)`. A new action or role fails the policy test until the table there decides about it.
+- **Access from another module:** `Access` in the `spaces` module's `app` package returns the actor's role in a space, to pass to `policy.Can`. Whoever may not view the space gets the same 404 as for one that doesn't exist, so nobody learns of a private team that way; someone who may view it but lacks the permission gets a 403.
+- **Addresses:** a team's page is `/s/<slug>`. After a change its last 3 old addresses still lead to it and stay taken; older ones become free. The API accepts an old one everywhere and answers with the current one, which the web app then puts in the address bar.
+- **Links** on a team's page are written by its members: only `http` and `https`, shown with their host, and opened with `noopener noreferrer nofollow ugc`.
+- **Deleting a team** needs its owner and a sign-in within the last 10 minutes, as changing the ways to sign in does. It publishes `spaces.team_deleted`; a module that keeps content of spaces removes the team's there.
+- **The current space** in the web app is the team in the address, else the one last used in this browser, else the personal one (`src/lib/features/spaces`).
+
 ## Configuration
 
 All settings are `CSP_*` environment variables; an unknown one is an error. Secrets can come from a file instead: `CSP_DATABASE_URL_FILE=/run/secrets/db-url`.
@@ -122,7 +134,7 @@ All settings are `CSP_*` environment variables; an unknown one is an error. Secr
 | `CSP_DISCORD_CLIENT_ID`, `CSP_DISCORD_CLIENT_SECRET` | none | the instance's Discord application (the second is secret): both, or no Discord sign-in |
 | `CSP_DEV_FAKE_PROVIDERS` | `false` | development builds only: Steam and Discord sign-in go to fakes |
 
-`serve` and `worker` refuse to start while migrations are pending; run `cs-playbook migrate up` first.
+`serve` and `worker` refuse to start while migrations are pending. To upgrade, stop both, run `cs-playbook migrate up` with the new binary, then start them again: an old version still running on the new schema would miss what the new one adds, such as the personal space of someone who signs up meanwhile.
 
 ## Tests
 
@@ -137,6 +149,7 @@ Integration tests use [pgtest](../backend/internal/testutil/pgtest): one Postgre
 - **Accessibility:** `e2e/a11y.spec.ts` runs axe (WCAG 2.2 A and AA) on each page, in both themes and both languages.
 - **UI kit:** `e2e/ui.spec.ts` checks the components on `/_ui`: axe with each menu, sheet and dialog open, the 36, 40 and 44 px sizes per frame, and the copy button, toasts, sheets and bottom sheet at work.
 - **Accounts:** `e2e/identity.spec.ts` signs people up through invites, signs them out and in again, and has the admin create, copy and revoke an invite. `e2e/password.spec.ts` covers password sign-up and sign-in, the slowdown, recovery codes and a reset link from `cs-playbook reset-password`. `e2e/steam.spec.ts` and `e2e/discord.spec.ts` sign up and in with the fake Steam and Discord, and link and remove them in settings.
+- **Teams:** `e2e/teams.spec.ts` takes a team from creating it to deleting it, looks at its page signed out, and switches between spaces.
 - **Options:**
   - `E2E_ARGS` passes options to Playwright, e.g. `make e2e E2E_ARGS="--project=phone -g theme"`.
   - `E2E_CPUS=0-5` keeps the browsers on those CPUs.
