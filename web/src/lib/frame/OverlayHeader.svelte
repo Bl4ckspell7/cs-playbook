@@ -4,15 +4,22 @@
   import markOnDark from "#lib/brand/cs-playbook-mark-16-on-dark.svg";
   import markOnLight from "#lib/brand/cs-playbook-mark-16-on-light.svg";
   import Icon from "#lib/icons/Icon.svelte";
+  import { teamSectionHref } from "#lib/features/spaces/current.js";
+  import { useSpaces } from "#lib/features/spaces/spaces.svelte.js";
+  import SpaceSwitcher from "#lib/features/spaces/SpaceSwitcher.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import MenuContent from "#lib/ui/MenuContent.svelte";
   import MenuItem from "#lib/ui/MenuItem.svelte";
   import AccountArea from "./AccountArea.svelte";
   import { sectionLabel } from "./labels.js";
-  import { desktopSections, sectionOf } from "./nav.js";
+  import { desktopSections, type Section, sectionOf } from "./nav.js";
 
   const current = $derived(sectionOf(page.url.pathname, desktopSections));
   const label = $derived(current ? sectionLabel(current.id) : m.nav_home());
+
+  const spaces = useSpaces();
+  const hrefOf = (s: Section): string =>
+    s.id === "team" ? teamSectionHref(spaces.current) : s.href;
 </script>
 
 <!-- Overlay mode (handoff 03): one compact row. It has no nav row, so the section label is the
@@ -32,7 +39,7 @@
     </DropdownMenu.Trigger>
     <MenuContent sideOffset={2} class="min-w-56">
       {#each desktopSections as s (s.id)}
-        <MenuItem href={s.href} current={current?.id === s.id} icon={s.icon} mono>
+        <MenuItem href={hrefOf(s)} current={current?.id === s.id} icon={s.icon} mono>
           {sectionLabel(s.id)}
         </MenuItem>
       {/each}
@@ -40,5 +47,6 @@
   </DropdownMenu.Root>
 
   <div class="flex-1"></div>
+  <SpaceSwitcher variant="overlay" />
   <AccountArea compact />
 </header>
