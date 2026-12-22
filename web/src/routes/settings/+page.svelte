@@ -3,6 +3,7 @@
   import { goto } from "$app/navigation";
   import { meQuery, metaQuery } from "#lib/api/queries.js";
   import { signOut } from "#lib/features/identity/api.js";
+  import SignInMethodsSettings from "#lib/features/identity/SignInMethodsSettings.svelte";
   import { switchAccount } from "#lib/features/identity/session.js";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale, type Locale, locales, setLocale } from "#lib/paraglide/runtime.js";
@@ -80,6 +81,9 @@
     </div>
   </div>
   <Button class="mt-4" onclick={signOutNow} disabled={signingOut}>{m.sign_out()}</Button>
+
+  <h2 class="text-ink mt-10 text-lg font-semibold">{m.sign_in_methods()}</h2>
+  <SignInMethodsSettings />
 
   {#if me.data.admin}
     <h2 class="text-ink mt-10 text-lg font-semibold">{m.settings_admin()}</h2>
