@@ -5,6 +5,7 @@
   import { signOut } from "#lib/features/identity/api.js";
   import SignInMethodsSettings from "#lib/features/identity/SignInMethodsSettings.svelte";
   import { switchAccount } from "#lib/features/identity/session.js";
+  import { lastSpace } from "#lib/features/spaces/spaces.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale, type Locale, locales, setLocale } from "#lib/paraglide/runtime.js";
   import { type OverlayChoice, overlayChoices } from "#lib/settings/overlay.js";
@@ -46,6 +47,7 @@
       await signOut();
       // Nothing of the account's may linger in the cache for the next person at this browser.
       switchAccount(queryClient, null);
+      lastSpace.use(null);
       toasts.show(m.signed_out());
       await goto("/");
     } catch {
@@ -81,6 +83,10 @@
     </div>
   </div>
   <Button class="mt-4" onclick={signOutNow} disabled={signingOut}>{m.sign_out()}</Button>
+
+  <!-- Phones have no TEAM tab, so this is their way to it. -->
+  <h2 class="text-ink mt-10 text-lg font-semibold">{m.teams_breadcrumb()}</h2>
+  <Button class="mt-3" href="/teams" icon="ui/users">{m.teams_title()}</Button>
 
   <h2 class="text-ink mt-10 text-lg font-semibold">{m.sign_in_methods()}</h2>
   <SignInMethodsSettings />
