@@ -170,5 +170,12 @@
   "recover_done_body": "You're signed in with your new password. Recovery codes left: {count}.",
   "reset_body": "For @{username}. This signs you out on every other device and gives you new recovery codes.",
   "reset_invalid_title": "Link not valid",
-  "reset_invalid_body": "This link has expired, was used or was replaced by a newer one. Ask an admin for a new one."
+  "reset_invalid_body": "This link has expired, was used or was replaced by a newer one. Ask an admin for a new one.",
+  "sign_in_steam": "Continue with Steam",
+  "sign_in_or": "or",
+  "sign_in_again_note": "Sign in again to change your ways to sign in.",
+  "sign_up_with": "Signing up with {method}.",
+  "method_steam": "Steam",
+  "method_dev": "Dev sign-in",
+  "method_password": "Password"
 }

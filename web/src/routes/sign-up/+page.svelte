@@ -10,6 +10,7 @@
     type UsernameProblem,
     usernameProblem,
   } from "#lib/features/identity/names.js";
+  import { methodName } from "#lib/features/identity/methods.js";
   import Notice from "#lib/features/identity/Notice.svelte";
   import { switchAccount } from "#lib/features/identity/session.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -105,7 +106,12 @@
     </div>
     <Button href="/" class="self-start">{m.go_home()}</Button>
   {:else}
-    <h1 class="text-ink text-xl font-semibold">{m.sign_up_title()}</h1>
+    <div>
+      <h1 class="text-ink text-xl font-semibold">{m.sign_up_title()}</h1>
+      <p class="text-md text-ink-muted mt-1">
+        {m.sign_up_with({ method: methodName(pending.data.provider) })}
+      </p>
+    </div>
     <form id="sign-up" onsubmit={submit} novalidate class="flex flex-col gap-4">
       <TextField
         label={m.sign_up_username()}

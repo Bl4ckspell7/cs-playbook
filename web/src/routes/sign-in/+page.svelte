@@ -20,11 +20,15 @@
     failed: () => m.sign_in_problem_failed(),
   };
 
-  // Signed in already: on to where the visitor wanted to go.
+  // ?again=1: someone signed in signs in anew, as changing the ways to sign in asks.
+  const again = $derived(page.url.searchParams.get("again") === "1");
+  const goOn = () => void goto(returnTo, { replaceState: true });
+
+  // Signed in already: on to where the visitor wanted to go, unless a sign-in just failed here.
   const me = meQuery();
   $effect(() => {
-    if (me.data) {
-      void goto(returnTo, { replaceState: true });
+    if (me.data && !again && !problem) {
+      goOn();
     }
   });
 </script>
@@ -45,6 +49,8 @@
   </div>
   {#if problem}
     <Notice>{problemText[problem]()}</Notice>
+  {:else if again}
+    <Notice tone="info">{m.sign_in_again_note()}</Notice>
   {/if}
-  <SignInMethods {returnTo} />
+  <SignInMethods {returnTo} onsignedin={again ? goOn : undefined} />
 </div>

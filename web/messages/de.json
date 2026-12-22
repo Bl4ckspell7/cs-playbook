@@ -170,5 +170,12 @@
   "recover_done_body": "Du bist mit deinem neuen Passwort angemeldet. Übrige Wiederherstellungscodes: {count}.",
   "reset_body": "Für @{username}. Auf allen anderen Geräten wirst du dabei abgemeldet, und du bekommst neue Wiederherstellungscodes.",
   "reset_invalid_title": "Link ungültig",
-  "reset_invalid_body": "Dieser Link ist abgelaufen, wurde benutzt oder durch einen neueren ersetzt. Frag einen Admin nach einem neuen."
+  "reset_invalid_body": "Dieser Link ist abgelaufen, wurde benutzt oder durch einen neueren ersetzt. Frag einen Admin nach einem neuen.",
+  "sign_in_steam": "Weiter mit Steam",
+  "sign_in_or": "oder",
+  "sign_in_again_note": "Melde dich erneut an, um deine Anmeldewege zu ändern.",
+  "sign_up_with": "Registrierung mit {method}.",
+  "method_steam": "Steam",
+  "method_dev": "Dev-Anmeldung",
+  "method_password": "Passwort"
 }

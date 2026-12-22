@@ -14,12 +14,18 @@
   import { switchAccount } from "./session.js";
   import { waitText } from "./wording.js";
 
-  // invite: the code of the invite page this sits on, so a new person can sign up.
-  let { returnTo, invite }: { returnTo: string; invite?: string } = $props();
+  // invite: the code of the invite page this sits on, so a new person can sign up. onsignedin: what
+  // follows a sign-in in the page; without it, the page goes on once it sees the account.
+  let {
+    returnTo,
+    invite,
+    onsignedin,
+  }: { returnTo: string; invite?: string; onsignedin?: () => void } = $props();
 
   const meta = metaQuery();
   const queryClient = useQueryClient();
   const methods = $derived(meta.data?.signInMethods ?? []);
+  const steam = $derived(methods.includes("steam"));
   const password = $derived(methods.includes("password"));
   const dev = $derived(methods.includes("dev"));
 
@@ -67,8 +73,8 @@
     }
     busy = true;
     try {
-      // The page goes on to returnTo once it sees the account.
       switchAccount(queryClient, await signInWithPassword(username.trim(), secret));
+      onsignedin?.();
     } catch (e) {
       const wait = waitOf(e);
       error = wait
@@ -93,8 +99,25 @@
   <Notice tone="info">{m.sign_in_none()}</Notice>
 {:else}
   <section aria-label={m.sign_in_methods()} class="flex flex-col gap-6">
+    {#if steam}
+      <!-- Handoff 04: Steam is the one primary action; the others follow under "or". -->
+      <Button variant="primary" class="w-full" disabled={busy} onclick={() => start("steam")}>
+        {m.sign_in_steam()}
+      </Button>
+      {#if password}
+        <div class="text-ink-muted flex items-center gap-3 text-sm">
+          <span aria-hidden="true" class="bg-line h-px flex-1"></span>
+          {m.sign_in_or()}
+          <span aria-hidden="true" class="bg-line h-px flex-1"></span>
+        </div>
+      {/if}
+    {/if}
     {#if password && invite !== undefined}
-      <Button href="/join/{encodeURIComponent(invite)}/password" variant="primary" class="w-full">
+      <Button
+        href="/join/{encodeURIComponent(invite)}/password"
+        variant={steam ? "outline" : "primary"}
+        class="w-full"
+      >
         {m.sign_up_with_password()}
       </Button>
     {:else if password}
@@ -115,7 +138,12 @@
           autocomplete="current-password"
           maxlength={1024}
         />
-        <Button type="submit" variant="primary" class="w-full" disabled={busy}>
+        <Button
+          type="submit"
+          variant={steam ? "outline" : "primary"}
+          class="w-full"
+          disabled={busy}
+        >
           {m.sign_in()}
         </Button>
         <a
@@ -131,7 +159,7 @@
     {/if}
     {#if dev}
       <form onsubmit={startDev} novalidate class="flex flex-col gap-3">
-        {#if password}
+        {#if password || steam}
           <h2 class="text-ink-muted text-sm font-medium">{m.sign_in_other()}</h2>
         {/if}
         <TextField
@@ -144,7 +172,7 @@
         />
         <Button
           type="submit"
-          variant={password ? "outline" : "primary"}
+          variant={password || steam ? "outline" : "primary"}
           class="w-full"
           disabled={busy}
         >

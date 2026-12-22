@@ -38,7 +38,7 @@ export async function createInvite(admin: APIRequestContext): Promise<string> {
 // The dev sign-in, from a page that shows it.
 export async function devSignIn(page: Page, name: string): Promise<void> {
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 }
 
 // Signs name up through an invite, the whole way: invite page, sign-in, sign-up form.
