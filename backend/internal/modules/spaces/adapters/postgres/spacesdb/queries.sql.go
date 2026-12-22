@@ -24,6 +24,74 @@ func (q *Queries) CountOwnedTeams(ctx context.Context, accountID uuid.UUID) (int
 	return count, err
 }
 
+const currentSlug = `-- name: CurrentSlug :one
+SELECT slug FROM spaces.team_slug WHERE space_id = $1 AND current
+`
+
+func (q *Queries) CurrentSlug(ctx context.Context, spaceID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, currentSlug, spaceID)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
+const deleteInvite = `-- name: DeleteInvite :execrows
+DELETE FROM spaces.invite WHERE id = $1 AND space_id = $2
+`
+
+type DeleteInviteParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+}
+
+func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInvite, arg.ID, arg.SpaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteInvitesBy = `-- name: DeleteInvitesBy :exec
+DELETE FROM spaces.invite WHERE space_id = $1 AND created_by = $2
+`
+
+type DeleteInvitesByParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) DeleteInvitesBy(ctx context.Context, arg DeleteInvitesByParams) error {
+	_, err := q.db.Exec(ctx, deleteInvitesBy, arg.SpaceID, arg.AccountID)
+	return err
+}
+
+const deleteJoinRequest = `-- name: DeleteJoinRequest :execrows
+DELETE FROM spaces.join_request WHERE space_id = $1 AND account_id = $2
+`
+
+type DeleteJoinRequestParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) DeleteJoinRequest(ctx context.Context, arg DeleteJoinRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteJoinRequest, arg.SpaceID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteJoinRequests = `-- name: DeleteJoinRequests :exec
+DELETE FROM spaces.join_request WHERE space_id = $1
+`
+
+func (q *Queries) DeleteJoinRequests(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteJoinRequests, spaceID)
+	return err
+}
+
 const deleteLinks = `-- name: DeleteLinks :exec
 DELETE FROM spaces.team_link WHERE space_id = $1
 `
@@ -33,12 +101,42 @@ func (q *Queries) DeleteLinks(ctx context.Context, spaceID uuid.UUID) error {
 	return err
 }
 
+const deleteMember = `-- name: DeleteMember :exec
+DELETE FROM spaces.member WHERE space_id = $1 AND account_id = $2
+`
+
+type DeleteMemberParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) error {
+	_, err := q.db.Exec(ctx, deleteMember, arg.SpaceID, arg.AccountID)
+	return err
+}
+
 const deleteSpace = `-- name: DeleteSpace :exec
 DELETE FROM spaces.space WHERE id = $1
 `
 
 func (q *Queries) DeleteSpace(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteSpace, id)
+	return err
+}
+
+const deleteSpentInvites = `-- name: DeleteSpentInvites :exec
+DELETE FROM spaces.invite
+WHERE space_id = $1 AND (uses >= max_uses OR expires_at <= $2::timestamptz)
+`
+
+type DeleteSpentInvitesParams struct {
+	SpaceID uuid.UUID
+	Now     time.Time
+}
+
+// Used-up and expired ones.
+func (q *Queries) DeleteSpentInvites(ctx context.Context, arg DeleteSpentInvitesParams) error {
+	_, err := q.db.Exec(ctx, deleteSpentInvites, arg.SpaceID, arg.Now)
 	return err
 }
 
@@ -59,6 +157,75 @@ type DropOldSlugsParams struct {
 
 func (q *Queries) DropOldSlugs(ctx context.Context, arg DropOldSlugsParams) error {
 	_, err := q.db.Exec(ctx, dropOldSlugs, arg.SpaceID, arg.Keep)
+	return err
+}
+
+const hasJoinRequest = `-- name: HasJoinRequest :one
+SELECT EXISTS (
+    SELECT 1 FROM spaces.join_request WHERE space_id = $1 AND account_id = $2
+)
+`
+
+type HasJoinRequestParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) HasJoinRequest(ctx context.Context, arg HasJoinRequestParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasJoinRequest, arg.SpaceID, arg.AccountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertInvite = `-- name: InsertInvite :one
+INSERT INTO spaces.invite (space_id, code_hash, note, role, max_uses, created_by, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id
+`
+
+type InsertInviteParams struct {
+	SpaceID   uuid.UUID
+	CodeHash  []byte
+	Note      string
+	Role      string
+	MaxUses   *int32
+	CreatedBy uuid.UUID
+	Now       time.Time
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertInvite,
+		arg.SpaceID,
+		arg.CodeHash,
+		arg.Note,
+		arg.Role,
+		arg.MaxUses,
+		arg.CreatedBy,
+		arg.Now,
+		arg.ExpiresAt,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertJoinRequest = `-- name: InsertJoinRequest :exec
+INSERT INTO spaces.join_request (space_id, account_id, created_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (space_id, account_id) DO NOTHING
+`
+
+type InsertJoinRequestParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	Now       time.Time
+}
+
+// Asking again changes nothing.
+func (q *Queries) InsertJoinRequest(ctx context.Context, arg InsertJoinRequestParams) error {
+	_, err := q.db.Exec(ctx, insertJoinRequest, arg.SpaceID, arg.AccountID, arg.Now)
 	return err
 }
 
@@ -163,6 +330,121 @@ func (q *Queries) InsertTeamSpace(ctx context.Context, now time.Time) (uuid.UUID
 	return id, err
 }
 
+const inviteByCode = `-- name: InviteByCode :one
+SELECT id, space_id, note, role, max_uses, uses, created_by, created_at, expires_at
+FROM spaces.invite
+WHERE code_hash = $1
+`
+
+type InviteByCodeRow struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Note      string
+	Role      string
+	MaxUses   *int32
+	Uses      int32
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) InviteByCode(ctx context.Context, codeHash []byte) (InviteByCodeRow, error) {
+	row := q.db.QueryRow(ctx, inviteByCode, codeHash)
+	var i InviteByCodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.SpaceID,
+		&i.Note,
+		&i.Role,
+		&i.MaxUses,
+		&i.Uses,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const invitesOf = `-- name: InvitesOf :many
+SELECT id, space_id, note, role, max_uses, uses, created_by, created_at, expires_at
+FROM spaces.invite
+WHERE space_id = $1
+ORDER BY created_at DESC, id DESC
+`
+
+type InvitesOfRow struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Note      string
+	Role      string
+	MaxUses   *int32
+	Uses      int32
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) InvitesOf(ctx context.Context, spaceID uuid.UUID) ([]InvitesOfRow, error) {
+	rows, err := q.db.Query(ctx, invitesOf, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InvitesOfRow
+	for rows.Next() {
+		var i InvitesOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.Note,
+			&i.Role,
+			&i.MaxUses,
+			&i.Uses,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const joinRequestsOf = `-- name: JoinRequestsOf :many
+SELECT account_id, created_at FROM spaces.join_request
+WHERE space_id = $1
+ORDER BY created_at, account_id
+`
+
+type JoinRequestsOfRow struct {
+	AccountID uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) JoinRequestsOf(ctx context.Context, spaceID uuid.UUID) ([]JoinRequestsOfRow, error) {
+	rows, err := q.db.Query(ctx, joinRequestsOf, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []JoinRequestsOfRow
+	for rows.Next() {
+		var i JoinRequestsOfRow
+		if err := rows.Scan(&i.AccountID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const linksOf = `-- name: LinksOf :many
 SELECT label, url FROM spaces.team_link WHERE space_id = $1 ORDER BY position
 `
@@ -203,6 +485,17 @@ func (q *Queries) LockPersonalSpace(ctx context.Context, accountID uuid.UUID) (u
 	return id, err
 }
 
+const lockTeam = `-- name: LockTeam :one
+SELECT space_id FROM spaces.team WHERE space_id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockTeam(ctx context.Context, spaceID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockTeam, spaceID)
+	var space_id uuid.UUID
+	err := row.Scan(&space_id)
+	return space_id, err
+}
+
 const lockTeamBySlug = `-- name: LockTeamBySlug :one
 SELECT t.space_id
 FROM spaces.team_slug a
@@ -219,6 +512,36 @@ func (q *Queries) LockTeamBySlug(ctx context.Context, slug string) (uuid.UUID, e
 	return space_id, err
 }
 
+const membersOf = `-- name: MembersOf :many
+SELECT account_id, role, joined_at FROM spaces.member WHERE space_id = $1
+`
+
+type MembersOfRow struct {
+	AccountID uuid.UUID
+	Role      string
+	JoinedAt  time.Time
+}
+
+func (q *Queries) MembersOf(ctx context.Context, spaceID uuid.UUID) ([]MembersOfRow, error) {
+	rows, err := q.db.Query(ctx, membersOf, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MembersOfRow
+	for rows.Next() {
+		var i MembersOfRow
+		if err := rows.Scan(&i.AccountID, &i.Role, &i.JoinedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personalSpace = `-- name: PersonalSpace :one
 SELECT id FROM spaces.space WHERE personal_of = $1::uuid
 `
@@ -228,6 +551,39 @@ func (q *Queries) PersonalSpace(ctx context.Context, accountID uuid.UUID) (uuid.
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recordRemoval = `-- name: RecordRemoval :exec
+INSERT INTO spaces.removed_member (space_id, account_id, removed_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (space_id, account_id) DO UPDATE SET removed_at = excluded.removed_at
+`
+
+type RecordRemovalParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	Now       time.Time
+}
+
+func (q *Queries) RecordRemoval(ctx context.Context, arg RecordRemovalParams) error {
+	_, err := q.db.Exec(ctx, recordRemoval, arg.SpaceID, arg.AccountID, arg.Now)
+	return err
+}
+
+const removedAt = `-- name: RemovedAt :one
+SELECT removed_at FROM spaces.removed_member WHERE space_id = $1 AND account_id = $2
+`
+
+type RemovedAtParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) RemovedAt(ctx context.Context, arg RemovedAtParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, removedAt, arg.SpaceID, arg.AccountID)
+	var removed_at time.Time
+	err := row.Scan(&removed_at)
+	return removed_at, err
 }
 
 const retireSlug = `-- name: RetireSlug :exec
@@ -278,9 +634,25 @@ func (q *Queries) RoleIn(ctx context.Context, arg RoleInParams) (string, error) 
 	return role, err
 }
 
+const setRole = `-- name: SetRole :exec
+UPDATE spaces.member SET role = $1 WHERE space_id = $2 AND account_id = $3
+`
+
+type SetRoleParams struct {
+	Role      string
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) error {
+	_, err := q.db.Exec(ctx, setRole, arg.Role, arg.SpaceID, arg.AccountID)
+	return err
+}
+
 const teamBySlug = `-- name: TeamBySlug :one
-SELECT t.space_id, c.slug, t.name, t.tag, t.about, t.discord_invite, t.public,
-    (SELECT count(*) FROM spaces.member m WHERE m.space_id = t.space_id) AS members
+SELECT t.space_id, c.slug, t.name, t.tag, t.about, t.discord_invite, t.public, t.accepts_requests,
+    (SELECT count(*) FROM spaces.member m WHERE m.space_id = t.space_id) AS members,
+    (SELECT count(*) FROM spaces.join_request r WHERE r.space_id = t.space_id) AS open_requests
 FROM spaces.team_slug a
 JOIN spaces.team t ON t.space_id = a.space_id
 JOIN spaces.team_slug c ON c.space_id = t.space_id AND c.current
@@ -288,14 +660,16 @@ WHERE a.slug = $1
 `
 
 type TeamBySlugRow struct {
-	SpaceID       uuid.UUID
-	Slug          string
-	Name          string
-	Tag           string
-	About         string
-	DiscordInvite string
-	Public        bool
-	Members       int64
+	SpaceID         uuid.UUID
+	Slug            string
+	Name            string
+	Tag             string
+	About           string
+	DiscordInvite   string
+	Public          bool
+	AcceptsRequests bool
+	Members         int64
+	OpenRequests    int64
 }
 
 // The team at an address, which may be one of its old ones.
@@ -310,7 +684,9 @@ func (q *Queries) TeamBySlug(ctx context.Context, slug string) (TeamBySlugRow, e
 		&i.About,
 		&i.DiscordInvite,
 		&i.Public,
+		&i.AcceptsRequests,
 		&i.Members,
+		&i.OpenRequests,
 	)
 	return i, err
 }
@@ -367,17 +743,19 @@ UPDATE spaces.team SET
     tag = coalesce($2, tag),
     about = coalesce($3, about),
     discord_invite = coalesce($4, discord_invite),
-    public = coalesce($5, public)
-WHERE space_id = $6
+    public = coalesce($5, public),
+    accepts_requests = coalesce($6, accepts_requests)
+WHERE space_id = $7
 `
 
 type UpdateTeamParams struct {
-	Name          *string
-	Tag           *string
-	About         *string
-	DiscordInvite *string
-	Public        *bool
-	SpaceID       uuid.UUID
+	Name            *string
+	Tag             *string
+	About           *string
+	DiscordInvite   *string
+	Public          *bool
+	AcceptsRequests *bool
+	SpaceID         uuid.UUID
 }
 
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
@@ -387,7 +765,17 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
 		arg.About,
 		arg.DiscordInvite,
 		arg.Public,
+		arg.AcceptsRequests,
 		arg.SpaceID,
 	)
+	return err
+}
+
+const useInvite = `-- name: UseInvite :exec
+UPDATE spaces.invite SET uses = uses + 1 WHERE id = $1
+`
+
+func (q *Queries) UseInvite(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, useInvite, id)
 	return err
 }
