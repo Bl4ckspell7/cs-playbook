@@ -38,8 +38,8 @@ const (
 	HostRooms Action = "host-rooms"
 	// ReadDetails reads the server and voice details.
 	ReadDetails Action = "read-details"
-	// Manage changes the settings, the invites and the members. An admin can't change other admins,
-	// which the member use cases check on top.
+	// Manage changes the settings, the invites and the members; which members, CanSetRole and
+	// CanRemove say.
 	Manage Action = "manage"
 	// Own hands the team over or deletes it.
 	Own Action = "own"
@@ -67,3 +67,23 @@ var allowed = map[Action][]Role{
 func Can(role Role, action Action) bool {
 	return slices.Contains(allowed[action], role)
 }
+
+// CanGrant reports whether by may give someone role, and so take it away again. Only the owner makes
+// admins. Nobody grants the ownership: it is handed over.
+func CanGrant(by, role Role) bool {
+	switch role {
+	case Editor, Viewer:
+		return Can(by, Manage)
+	case Admin:
+		return Can(by, Own)
+	default:
+		return false
+	}
+}
+
+// CanSetRole reports whether by may change a member's role from from to to.
+func CanSetRole(by, from, to Role) bool { return CanGrant(by, from) && CanGrant(by, to) }
+
+// CanRemove reports whether by may remove a member with this role. Leaving is another matter: anyone
+// but the owner may.
+func CanRemove(by, member Role) bool { return CanGrant(by, member) }
