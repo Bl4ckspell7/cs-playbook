@@ -173,7 +173,7 @@ func (s *Service) completeLink(ctx context.Context, f Flow, state, subject strin
 
 // Unlink removes the actor's login of provider, and signs the account out everywhere but in this
 // session, so whoever signed in with that login is out too. The account keeps at least one way to
-// sign in: its password counts as one.
+// sign in that works: its password, or a login whose provider this instance offers.
 func (s *Service) Unlink(ctx context.Context, a actor.Actor, provider, session string) error {
 	if err := s.recent(a); err != nil {
 		return err
@@ -194,7 +194,11 @@ func (s *Service) Unlink(ctx context.Context, a actor.Actor, provider, session s
 		if err != nil {
 			return err
 		}
-		if len(logins) == 1 && !password {
+		other := slices.ContainsFunc(logins, func(l Login) bool {
+			_, offered := s.providers[l.Provider]
+			return offered && l.Provider != provider
+		})
+		if !other && (!password || s.hasher == nil) {
 			return apperr.Coded(apperr.Conflict, CodeLastMethod, "This is your only way to sign in, so it stays.")
 		}
 		if _, err := st.DeleteLogin(ctx, a.AccountID, provider); err != nil {

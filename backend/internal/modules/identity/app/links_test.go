@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/postgres"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/apperr"
@@ -260,6 +262,34 @@ func TestUnlinkKeepsOneMethod(t *testing.T) {
 	}
 	if got, password := h.methods(pat); len(got) != 0 || !password {
 		t.Errorf("pat's methods %v, password %v", got, password)
+	}
+}
+
+// An operator can turn a provider off again: its logins then sign nobody in.
+func TestUnlinkKeepsAMethodThatWorks(t *testing.T) {
+	h := newHarness(t)
+	admin := h.admin()
+	up := h.signUp(h.invite(admin, 1), "test-kim", "kim")
+	kim := h.actorOf(up)
+	h.linkAnswer(h.startLink(kim, "other"), "other", "other-kim", up.Session.Token)
+
+	registry, err := events.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutOther, err := app.New(app.Options{
+		Store: postgres.New(h.pool, events.NewPublisher(registry, nil)), Providers: []app.LoginProvider{fake{"test"}},
+		PublicURL: publicURL, Now: func() time.Time { return h.now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, withoutOther.Unlink(t.Context(), kim, "test", up.Session.Token), apperr.Conflict, app.CodeLastMethod)
+	if err := withoutOther.Unlink(t.Context(), kim, "other", up.Session.Token); err != nil {
+		t.Errorf("removing the login that doesn't work: %v", err)
+	}
+	if got, _ := h.methods(kim); !slices.Equal(got, []string{"test"}) {
+		t.Errorf("methods %v", got)
 	}
 }
 
