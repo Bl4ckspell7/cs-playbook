@@ -112,7 +112,7 @@
           <span class="border-line-control grid size-8 place-items-center border">
             <Icon name="ui/plus" size={16} />
           </span>
-          <span class="text-md font-medium">{m.teams_create()}</span>
+          <span class="text-md font-medium">{m.teams_create_or_join()}</span>
         </span>
       </MenuItem>
     </MenuContent>

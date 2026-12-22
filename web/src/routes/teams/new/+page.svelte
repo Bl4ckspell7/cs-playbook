@@ -15,6 +15,7 @@
     slugRefusal,
     tagError,
   } from "#lib/features/spaces/errors.js";
+  import OpenInvite from "#lib/features/spaces/OpenInvite.svelte";
   import { suggestSlug } from "#lib/features/spaces/rules.js";
   import { m } from "#lib/paraglide/messages.js";
   import Breadcrumb from "#lib/ui/Breadcrumb.svelte";
@@ -123,3 +124,5 @@
     <Button href="/teams">{m.cancel()}</Button>
   </div>
 </form>
+
+<OpenInvite />
