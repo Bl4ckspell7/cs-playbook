@@ -26,7 +26,7 @@ func newResetPasswordCmd() *cobra.Command {
 			if err := migrate.RequireCurrent(ctx, rt.pool, rt.logger); err != nil {
 				return err
 			}
-			svc, _, err := newIdentity(rt)
+			svc, err := newIdentity(rt, nil)
 			if err != nil {
 				return err
 			}

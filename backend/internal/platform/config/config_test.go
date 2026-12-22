@@ -24,14 +24,15 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// want leaves the secrets empty; wantURL and wantKey are compared through Reveal.
+	// want leaves the secrets empty; wantURL, wantKey and wantSecret are compared through Reveal.
 	tests := []struct {
-		name    string
-		env     []string
-		wantURL string
-		wantKey string
-		want    Config
-		wantErr string
+		name       string
+		env        []string
+		wantURL    string
+		wantKey    string
+		wantSecret string
+		want       Config
+		wantErr    string
 	}{
 		{
 			name:    "defaults",
@@ -112,23 +113,42 @@ func TestLoad(t *testing.T) {
 			wantErr: "CSP_PUBLIC_URL: must be a scheme and a host",
 		},
 		{
-			name:    "Steam key from a file, and the fake Steam",
-			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY_FILE=" + keyFile, "CSP_DEV_FAKE_STEAM=true"},
+			name:    "Steam key from a file, and the fake providers",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY_FILE=" + keyFile, "CSP_DEV_FAKE_PROVIDERS=true"},
 			wantURL: "postgres://x",
 			wantKey: "KEY-FROM-FILE",
-			want:    Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON, DevFakeSteam: true},
+			want:    Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON, DevFakeProviders: true},
 		},
 		{
 			name:    "Steam key inline",
-			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY=INLINE", "CSP_DEV_FAKE_STEAM=false"},
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_STEAM_API_KEY=INLINE", "CSP_DEV_FAKE_PROVIDERS=false"},
 			wantURL: "postgres://x",
 			wantKey: "INLINE",
 			want:    Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON},
 		},
 		{
-			name:    "fake Steam neither true nor false",
-			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_DEV_FAKE_STEAM=yes"},
-			wantErr: `CSP_DEV_FAKE_STEAM must be true or false, not "yes"`,
+			name:    "fake providers neither true nor false",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_DEV_FAKE_PROVIDERS=yes"},
+			wantErr: `CSP_DEV_FAKE_PROVIDERS must be true or false, not "yes"`,
+		},
+		{
+			name: "a Discord application",
+			env: []string{"CSP_DATABASE_URL=postgres://x", "CSP_DISCORD_CLIENT_ID=157730590492196864",
+				"CSP_DISCORD_CLIENT_SECRET_FILE=" + keyFile},
+			wantURL:    "postgres://x",
+			wantSecret: "KEY-FROM-FILE",
+			want: Config{HTTPAddr: ":8080", LogLevel: slog.LevelInfo, LogFormat: FormatJSON,
+				DiscordClientID: "157730590492196864"},
+		},
+		{
+			name:    "a Discord ID without its secret",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_DISCORD_CLIENT_ID=157730590492196864"},
+			wantErr: "set both CSP_DISCORD_CLIENT_ID and CSP_DISCORD_CLIENT_SECRET (or CSP_DISCORD_CLIENT_SECRET_FILE), or neither",
+		},
+		{
+			name:    "a Discord secret without its ID",
+			env:     []string{"CSP_DATABASE_URL=postgres://x", "CSP_DISCORD_CLIENT_SECRET=s"},
+			wantErr: "set both CSP_DISCORD_CLIENT_ID and CSP_DISCORD_CLIENT_SECRET",
 		},
 		{
 			name:    "bad log level and format",
@@ -154,11 +174,27 @@ func TestLoad(t *testing.T) {
 			if got.SteamAPIKey.Reveal() != tt.wantKey {
 				t.Errorf("Steam key %q, want %q", got.SteamAPIKey.Reveal(), tt.wantKey)
 			}
-			got.DatabaseURL, got.SteamAPIKey = Secret{}, Secret{}
+			if got.DiscordClientSecret.Reveal() != tt.wantSecret {
+				t.Errorf("Discord secret %q, want %q", got.DiscordClientSecret.Reveal(), tt.wantSecret)
+			}
+			got.DatabaseURL, got.SteamAPIKey, got.DiscordClientSecret = Secret{}, Secret{}, Secret{}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %#v, want %#v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The client ID is public, so a swapped pair would publish the secret at the first sign-in.
+func TestSwappedDiscordCredentialsStayPrivate(t *testing.T) {
+	const secret = "aB3-the-secret_9"
+	_, err := Load([]string{"CSP_DATABASE_URL=postgres://x", "CSP_DISCORD_CLIENT_ID=" + secret,
+		"CSP_DISCORD_CLIENT_SECRET=157730590492196864"})
+	if err == nil || !strings.Contains(err.Error(), "CSP_DISCORD_CLIENT_ID must be the application's ID") {
+		t.Fatalf("error %v", err)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Errorf("the error shows the secret: %v", err)
 	}
 }
 

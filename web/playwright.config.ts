@@ -19,8 +19,8 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   // The binary with the web app embedded, as a release ships it but with the dev sign-in, against
-  // the database that make e2e prepared (CSP_DATABASE_URL). Steam sign-in goes to the fake Steam of
-  // that build. Both warn at every start.
+  // the database that make e2e prepared (CSP_DATABASE_URL). Steam and Discord sign-in go to that
+  // build's fakes. All of them warn at every start.
   webServer: {
     command: `${e2eBinary} serve`,
     url: `http://${addr}/readyz`,
@@ -30,7 +30,7 @@ export default defineConfig({
       CSP_PUBLIC_URL: `http://${addr}`,
       CSP_LOG_FORMAT: "text",
       CSP_LOG_LEVEL: "error",
-      CSP_DEV_FAKE_STEAM: "true",
+      CSP_DEV_FAKE_PROVIDERS: "true",
     },
     reuseExistingServer: false,
     stdout: "ignore",

@@ -46,7 +46,11 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 		return err
 	}
 
-	svc, si, err := newIdentity(rt)
+	si, err := newSignIn(rt.cfg, build.Version)
+	if err != nil {
+		return err
+	}
+	svc, err := newIdentity(rt, si.providers)
 	if err != nil {
 		return err
 	}
@@ -86,8 +90,8 @@ func warnAboutSignIn(rt *runtime, methods []string) {
 	if slices.Contains(methods, "dev") {
 		rt.logger.Warn("the dev sign-in is on: anyone can sign in as anyone; never run this build in production")
 	}
-	if rt.cfg.DevFakeSteam {
-		rt.logger.Warn("CSP_DEV_FAKE_STEAM is on: Steam sign-in goes to a fake that vouches for anyone")
+	if rt.cfg.DevFakeProviders {
+		rt.logger.Warn("CSP_DEV_FAKE_PROVIDERS is on: Steam and Discord sign-in go to fakes that vouch for anyone")
 	}
 	if !rt.cfg.PublicURL.Secure() {
 		rt.logger.Warn("CSP_PUBLIC_URL is plain http: the session cookie is not Secure; for development only",
