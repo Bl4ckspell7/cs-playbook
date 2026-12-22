@@ -6,6 +6,7 @@ package eventsdb
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -31,7 +32,7 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (EventsOutbox, err
 const insertEvent = `-- name: InsertEvent :one
 INSERT INTO events.outbox (type, payload)
 VALUES ($1, $2)
-RETURNING id
+RETURNING id, created_at
 `
 
 type InsertEventParams struct {
@@ -39,9 +40,14 @@ type InsertEventParams struct {
 	Payload json.RawMessage
 }
 
-func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (uuid.UUID, error) {
+type InsertEventRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (InsertEventRow, error) {
 	row := q.db.QueryRow(ctx, insertEvent, arg.Type, arg.Payload)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i InsertEventRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
 }

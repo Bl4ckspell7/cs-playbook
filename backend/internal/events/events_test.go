@@ -27,10 +27,13 @@ func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, ni
 
 func noop(context.Context, events.Delivered) error { return nil }
 
+func noopWithin(context.Context, pgx.Tx, events.Delivered) error { return nil }
+
 func TestNewRegistryRejectsBadSubscribers(t *testing.T) {
 	tests := map[string][]events.Subscriber{
 		"no name":         {{Types: []string{"x"}, Handle: noop}},
 		"no handle":       {{Name: "a", Types: []string{"x"}}},
+		"both handles":    {{Name: "a", Types: []string{"x"}, Handle: noop, Within: noopWithin}},
 		"no types":        {{Name: "a", Handle: noop}},
 		"duplicate names": {{Name: "a", Types: []string{"x"}, Handle: noop}, {Name: "a", Types: []string{"y"}, Handle: noop}},
 	}
@@ -156,9 +159,77 @@ func TestPublishIsPartOfTheTransaction(t *testing.T) {
 	}
 }
 
+// A Within subscriber works in the publisher's transaction: it sees the change, no job is queued for
+// it, and its error undoes the change, the event and the other subscribers' jobs.
+func TestWithinRunsInTheTransaction(t *testing.T) {
+	pool := pgtest.New(t)
+	if _, err := pool.Exec(t.Context(), "CREATE TABLE note (text text)"); err != nil {
+		t.Fatal(err)
+	}
+	notes := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM note").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var got []events.Delivered
+	var fail error
+	registry, err := events.NewRegistry(
+		events.Subscriber{Name: "feed", Types: []string{"x"}, Handle: noop},
+		events.Subscriber{Name: "echo", Types: []string{"x"}, Within: func(ctx context.Context, tx pgx.Tx, e events.Delivered) error {
+			got = append(got, e)
+			if _, err := tx.Exec(ctx, "INSERT INTO note SELECT text || ' echoed' FROM note"); err != nil {
+				return err
+			}
+			return fail
+		}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inserter, err := jobs.NewInserter(pool, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher := events.NewPublisher(registry, inserter)
+	var id uuid.UUID
+	publish := func() error {
+		return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), "INSERT INTO note VALUES ('hello')"); err != nil {
+				return err
+			}
+			id, err = publisher.Publish(t.Context(), tx, events.Event{Type: "x", Payload: map[string]int{"n": 1}})
+			return err
+		})
+	}
+
+	fail = errors.New("no room")
+	if err := publish(); !errors.Is(err, fail) {
+		t.Fatalf("got %v, want the subscriber's error", err)
+	}
+	if n, e, j := notes(), countEvents(t, pool), countJobs(t, pool); n != 0 || e != 0 || j != 0 {
+		t.Fatalf("the failed change left %d notes, %d events and %d jobs", n, e, j)
+	}
+
+	fail, got = nil, nil
+	if err := publish(); err != nil {
+		t.Fatal(err)
+	}
+	if n, e, j := notes(), countEvents(t, pool), countJobs(t, pool); n != 2 || e != 1 || j != 1 {
+		t.Errorf("%d notes, %d events, %d jobs; want 2, 1 and 1 (the worker's subscriber)", n, e, j)
+	}
+	if len(got) != 1 || got[0].ID != id || got[0].Type != "x" || string(got[0].Payload) != `{"n":1}` || got[0].CreatedAt.IsZero() {
+		t.Errorf("Within got %+v for event %s", got, id)
+	}
+}
+
 func TestWorkCancelsOnlyWhatCanNeverSucceed(t *testing.T) {
 	pool := pgtest.New(t)
-	registry, err := events.NewRegistry(events.Subscriber{Name: "feed", Types: []string{"x"}, Handle: noop})
+	registry, err := events.NewRegistry(
+		events.Subscriber{Name: "feed", Types: []string{"x"}, Handle: noop},
+		events.Subscriber{Name: "echo", Types: []string{"x"}, Within: noopWithin},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +247,11 @@ func TestWorkCancelsOnlyWhatCanNeverSucceed(t *testing.T) {
 	err = work(events.DeliverArgs{Subscriber: "search", EventID: uuid.New()})
 	if _, ok := errors.AsType[*river.JobCancelError](err); err == nil || ok {
 		t.Errorf("unknown subscriber: got %v, want a plain error that River retries", err)
+	}
+	// Nor may it know yet that a subscriber moved from Within to the worker.
+	err = work(events.DeliverArgs{Subscriber: "echo", EventID: uuid.New()})
+	if _, ok := errors.AsType[*river.JobCancelError](err); err == nil || ok {
+		t.Errorf("a Within subscriber: got %v, want a plain error that River retries", err)
 	}
 }
 
