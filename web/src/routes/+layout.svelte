@@ -16,8 +16,15 @@
   const queryClient = new QueryClient({
     queryCache: new QueryCache({
       // A 401 from any query but `me` means the session is gone: sign in again, then come back.
-      onError: (error) => {
-        if (isUnauthorized(error)) {
+      // From one that runs on every page it only means that nobody is signed in any more: the page
+      // may be public.
+      onError: (error, query) => {
+        if (!isUnauthorized(error)) {
+          return;
+        }
+        if (query.meta?.["onEveryPage"]) {
+          void queryClient.invalidateQueries({ queryKey: ["me"] });
+        } else if (page.url.pathname !== "/sign-in") {
           void goto(signInHref(page.url));
         }
       },

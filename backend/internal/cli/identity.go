@@ -3,7 +3,6 @@ package cli
 import (
 	"net/http"
 
-	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/argon2id"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/commonpw"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/discord"
@@ -11,7 +10,6 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/steam"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/config"
-	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/jobs"
 )
 
 // signIn is this binary's sign-in methods, and the pages some of them serve.
@@ -50,14 +48,9 @@ func newSignIn(cfg config.Config, version string) (signIn, error) {
 // parallelHashes is how many password hashes run at once; each holds argon2id.OWASP.Memory.
 const parallelHashes = 4
 
-// newIdentity builds the identity module. Commands that sign nobody in need no providers. Its events
-// go to the outbox through an insert-only job client: the worker delivers them.
+// newIdentity builds the identity module. Commands that sign nobody in need no providers.
 func newIdentity(rt *runtime, providers []app.LoginProvider) (*app.Service, error) {
-	registry, err := eventRegistry()
-	if err != nil {
-		return nil, err
-	}
-	inserter, err := jobs.NewInserter(rt.pool, rt.logger)
+	publisher, err := newPublisher(rt)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +59,7 @@ func newIdentity(rt *runtime, providers []app.LoginProvider) (*app.Service, erro
 		return nil, err
 	}
 	return app.New(app.Options{
-		Store:     postgres.New(rt.pool, events.NewPublisher(registry, inserter)),
+		Store:     postgres.New(rt.pool, publisher),
 		Providers: providers,
 		Hasher:    argon2id.New(argon2id.OWASP, parallelHashes),
 		Common:    common,

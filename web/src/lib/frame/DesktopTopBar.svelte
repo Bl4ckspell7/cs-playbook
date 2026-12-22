@@ -4,17 +4,24 @@
   import lockupOnDark from "#lib/brand/cs-playbook-lockup-on-dark.svg";
   import lockupOnLight from "#lib/brand/cs-playbook-lockup-on-light.svg";
   import Icon from "#lib/icons/Icon.svelte";
+  import { teamSectionHref } from "#lib/features/spaces/current.js";
+  import { useSpaces } from "#lib/features/spaces/spaces.svelte.js";
+  import SpaceSwitcher from "#lib/features/spaces/SpaceSwitcher.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import MenuContent from "#lib/ui/MenuContent.svelte";
   import MenuItem from "#lib/ui/MenuItem.svelte";
   import AccountArea from "./AccountArea.svelte";
   import { sectionLabel } from "./labels.js";
-  import { desktopSections, sectionOf } from "./nav.js";
+  import { desktopSections, type Section, sectionOf } from "./nav.js";
   import { visibleCount } from "./overflow.js";
 
   const item = "flex h-14 shrink-0 items-center px-2.5 font-mono text-xs uppercase tracking-label";
 
   const current = $derived(sectionOf(page.url.pathname, desktopSections));
+
+  const spaces = useSpaces();
+  const hrefOf = (s: Section): string =>
+    s.id === "team" ? teamSectionHref(spaces.current) : s.href;
 
   // Measured from an invisible row at the current weight and language, so German labels and a late
   // font load move items into "More" instead of cutting them short.
@@ -35,6 +42,7 @@
     <img src={lockupOnDark} alt="" class="hidden h-[30px] w-auto dark:block" />
     <img src={lockupOnLight} alt="" class="h-[30px] w-auto dark:hidden" />
   </a>
+  <SpaceSwitcher variant="desktop" />
 
   <nav
     aria-label={m.nav_main()}
@@ -60,7 +68,7 @@
       {#each shown as s (s.id)}
         <li>
           <a
-            href={s.href}
+            href={hrefOf(s)}
             aria-current={current?.id === s.id ? "page" : undefined}
             class={[
               item,
@@ -90,7 +98,7 @@
         </DropdownMenu.Trigger>
         <MenuContent align="end">
           {#each overflow as s (s.id)}
-            <MenuItem href={s.href} current={current?.id === s.id} mono>
+            <MenuItem href={hrefOf(s)} current={current?.id === s.id} mono>
               {sectionLabel(s.id)}
             </MenuItem>
           {/each}

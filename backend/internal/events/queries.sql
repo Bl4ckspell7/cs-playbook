@@ -1,7 +1,7 @@
 -- name: InsertEvent :one
 INSERT INTO events.outbox (type, payload)
 VALUES (@type, @payload)
-RETURNING id;
+RETURNING id, created_at;
 
 -- name: GetEvent :one
 SELECT id, type, payload, created_at

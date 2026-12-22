@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { desktopSections, phoneSections, sectionOf } from "./nav.js";
+import { desktopSections, phoneSections, phoneTitles, sectionOf } from "./nav.js";
 import { visibleCount } from "./overflow.js";
 import { frameVariant } from "./variant.js";
 
@@ -32,4 +32,9 @@ test("a path belongs to its section and to nothing else", () => {
   expect(sectionOf("/settings", desktopSections)).toBeUndefined();
   expect(sectionOf("/settings", phoneSections)?.id).toBe("me");
   expect(sectionOf("/", phoneSections)).toBeUndefined();
+  // A team's pages are under /s, the list of teams under /teams.
+  expect(sectionOf("/teams/new", desktopSections)?.id).toBe("team");
+  expect(sectionOf("/s/foxes/settings", desktopSections)?.id).toBe("team");
+  expect(sectionOf("/settings", phoneTitles)?.id).toBe("me");
+  expect(sectionOf("/s/foxes", phoneTitles)?.id).toBe("team");
 });

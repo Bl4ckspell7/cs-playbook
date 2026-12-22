@@ -40,3 +40,11 @@ sql:
         <<: *go
         package: identitydb
         out: backend/internal/modules/identity/adapters/postgres/identitydb
+  - engine: postgresql
+    schema: backend/migrations
+    queries: backend/internal/modules/spaces/adapters/postgres/queries.sql
+    gen:
+      go:
+        <<: *go
+        package: spacesdb
+        out: backend/internal/modules/spaces/adapters/postgres/spacesdb

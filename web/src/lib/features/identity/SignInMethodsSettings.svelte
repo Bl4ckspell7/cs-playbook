@@ -21,28 +21,16 @@
     loginLabel,
     methodName,
     methodRefusal,
-    recentDeadline,
   } from "./methods.js";
   import Notice from "./Notice.svelte";
+  import { useRecentSignIn } from "./recent.svelte.js";
 
   const meta = metaQuery();
   const methods = signInMethodsQuery(() => true);
   const queryClient = useQueryClient();
   const locale = getLocale();
 
-  // The clock, so the page notices when the session stops being recent.
-  let now = $state(Date.now());
-  $effect(() => {
-    const timer = setInterval(() => (now = Date.now()), 15_000);
-    return () => clearInterval(timer);
-  });
-  // Set when the server asked for a new sign-in: its clock decides, not this browser's.
-  let staleSession = $state(false);
-  const canChange = $derived(
-    methods.data !== undefined &&
-      !staleSession &&
-      now < recentDeadline(methods.dataUpdatedAt, methods.data.recentFor),
-  );
+  const session = useRecentSignIn(methods);
   const offered = $derived(meta.data?.signInMethods ?? []);
   const removable = (provider: string): boolean =>
     methods.data !== undefined && hasOtherWay(methods.data, provider, offered);
@@ -81,7 +69,7 @@
   function refused(error: unknown, fallback: string): void {
     switch (methodRefusal(error)) {
       case "sign-in-again":
-        staleSession = true;
+        session.refuse();
         break;
       case "last-method":
         refusal = m.settings_last_method();
@@ -142,7 +130,7 @@
 {:else if methods.isError || meta.isError}
   <div class="mt-3 max-w-xl"><Notice>{m.about_unavailable()}</Notice></div>
 {:else if methods.data}
-  {#if !canChange}
+  {#if !session.recent}
     <div class="mt-3 flex max-w-xl flex-col items-start gap-3">
       <Notice tone="info">{m.settings_methods_again()}</Notice>
       <Button href="/sign-in?again=1&returnTo=%2Fsettings">{m.settings_sign_in_again()}</Button>
@@ -173,7 +161,7 @@
           {/if}
         </div>
         <Button
-          disabled={busy || !canChange || !removable(login.provider)}
+          disabled={busy || !session.recent || !removable(login.provider)}
           onclick={() => askRemove(login.provider)}
         >
           {m.settings_remove({ method: methodName(login.provider) })}
@@ -186,7 +174,7 @@
           <p class="text-md text-ink font-medium">{methodName(provider)}</p>
           <p class="text-ink-muted text-sm">{m.settings_not_linked()}</p>
         </div>
-        <Button disabled={busy || !canChange} onclick={() => link(provider)}>
+        <Button disabled={busy || !session.recent} onclick={() => link(provider)}>
           {m.settings_link({ method: methodName(provider) })}
         </Button>
       </li>

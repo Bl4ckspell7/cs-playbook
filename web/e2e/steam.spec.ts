@@ -49,7 +49,7 @@ test("a password account links Steam, signs in with it and removes it", async ({
   await expectAccessible(page);
   await page.getByRole("link", { name: "Sign in again" }).click();
   await expect(page).toHaveURL("/sign-in?again=1&returnTo=%2Fsettings");
-  await expect(page.getByText("Sign in again to change your ways to sign in.")).toBeVisible();
+  await expect(page.getByText("Sign in again to confirm it's you.")).toBeVisible();
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(goodPassword);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

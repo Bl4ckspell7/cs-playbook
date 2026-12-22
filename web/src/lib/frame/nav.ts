@@ -4,14 +4,16 @@ export interface Section {
   id: SectionId;
   href: string;
   icon: string; // a name for Icon.svelte
+  // Where else its pages are, besides href and below.
+  also?: readonly string[];
 }
 
-const sections: Record<SectionId, Section> = {
+export const sections: Record<SectionId, Section> = {
   library: { id: "library", href: "/library", icon: "ui/grid" },
   playbook: { id: "playbook", href: "/playbook", icon: "ui/book" },
   rooms: { id: "rooms", href: "/rooms", icon: "ui/pen" },
   maps: { id: "maps", href: "/maps", icon: "ui/map" },
-  team: { id: "team", href: "/team", icon: "ui/users" },
+  team: { id: "team", href: "/teams", icon: "ui/users", also: ["/s"] },
   me: { id: "me", href: "/settings", icon: "ui/user" },
 };
 
@@ -31,7 +33,12 @@ export const phoneSections: readonly Section[] = [
   sections.me,
 ];
 
-// The section a path belongs to: its href or anything below it.
+// Phones have no tab for the team's pages, but their top bar names the section all the same.
+export const phoneTitles: readonly Section[] = [...phoneSections, sections.team];
+
+// The section a path belongs to: one of its addresses or anything below it.
 export function sectionOf(pathname: string, among: readonly Section[]): Section | undefined {
-  return among.find((s) => pathname === s.href || pathname.startsWith(`${s.href}/`));
+  return among.find((s) =>
+    [s.href, ...(s.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`)),
+  );
 }

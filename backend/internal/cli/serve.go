@@ -12,6 +12,7 @@ import (
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
+	spaceshttp "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/adapters/httpapi"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/migrate"
@@ -57,7 +58,13 @@ func serve(ctx context.Context, rt *runtime, build buildinfo.Info) error {
 	warnAboutSignIn(rt, svc.Methods())
 	secure := rt.cfg.PublicURL.Secure()
 	identity := httpapi.New(svc, httpapi.NewCookies(secure), rt.logger)
-	apiHandler, err := api.NewHandler(api.Deps{Logger: rt.logger, Build: build, Identity: identity})
+	spaces, err := newSpaces(rt)
+	if err != nil {
+		return err
+	}
+	apiHandler, err := api.NewHandler(api.Deps{
+		Logger: rt.logger, Build: build, Identity: identity, Spaces: spaceshttp.New(spaces),
+	})
 	if err != nil {
 		return err
 	}

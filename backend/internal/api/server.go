@@ -15,7 +15,8 @@ import (
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
-	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
+	identity "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/httpapi"
+	spaces "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/adapters/httpapi"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
@@ -28,14 +29,22 @@ const BasePath = "/api/v1"
 type Deps struct {
 	Logger   *slog.Logger
 	Build    buildinfo.Info
-	Identity *httpapi.Handlers
+	Identity *identity.Handlers
+	Spaces   *spaces.Handlers
 }
+
+// Two embedded types can't share the name Handlers.
+type (
+	identityHandlers = identity.Handlers
+	spacesHandlers   = spaces.Handlers
+)
 
 // Server implements every operation in the spec. Each module contributes a handler set by embedding,
 // so an operation that no module implements, or that two do, fails the build.
 type Server struct {
 	metaHandlers
-	*httpapi.Handlers
+	*identityHandlers
+	*spacesHandlers
 }
 
 var _ apigen.StrictServerInterface = (*Server)(nil)
@@ -53,8 +62,9 @@ func NewHandler(d Deps) (http.Handler, error) {
 	errs := errorWriter{logger: d.Logger, router: router}
 
 	srv := &Server{
-		metaHandlers: metaHandlers{build: d.Build, signInMethods: d.Identity.Methods()},
-		Handlers:     d.Identity,
+		metaHandlers:     metaHandlers{build: d.Build, signInMethods: d.Identity.Methods()},
+		identityHandlers: d.Identity,
+		spacesHandlers:   d.Spaces,
 	}
 	strict := apigen.NewStrictHandlerWithOptions(srv, nil, apigen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  errs.unreadable,
@@ -86,7 +96,7 @@ func authenticate(_ context.Context, in *openapi3filter.AuthenticationInput) err
 			return nil
 		}
 	case "signInCookie":
-		if httpapi.HasSignIn(ctx) {
+		if identity.HasSignIn(ctx) {
 			return nil
 		}
 	default:

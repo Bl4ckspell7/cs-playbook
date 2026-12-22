@@ -6,6 +6,7 @@
 
   interface Props {
     align?: "start" | "center" | "end";
+    alignOffset?: number;
     sideOffset?: number;
     children: Snippet;
     class?: ClassValue;
@@ -14,6 +15,7 @@
   // The width defaults to min-w-48; a class with its own min-w-* replaces it.
   let {
     align = "start",
+    alignOffset = 0,
     sideOffset = 4,
     children,
     class: className = "min-w-48",
@@ -22,7 +24,7 @@
 
 <!-- The open menu of a DropdownMenu.Root, filled with MenuItems. -->
 <DropdownMenu.Portal>
-  <DropdownMenu.Content {align} {sideOffset} class={[menuContentClass, className]}>
+  <DropdownMenu.Content {align} {alignOffset} {sideOffset} class={[menuContentClass, className]}>
     {@render children()}
   </DropdownMenu.Content>
 </DropdownMenu.Portal>

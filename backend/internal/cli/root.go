@@ -14,9 +14,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/events"
+	spaces "github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/adapters/postgres"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/buildinfo"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/config"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/db"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/jobs"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/logging"
 )
 
@@ -71,5 +73,19 @@ func setup(cmd *cobra.Command, applicationName string, needsPublicURL bool) (rt 
 
 // eventRegistry lists every outbox subscriber. serve publishes and worker delivers with the same list.
 func eventRegistry() (*events.Registry, error) {
-	return events.NewRegistry()
+	return events.NewRegistry(spaces.PersonalSpaces())
+}
+
+// newPublisher returns the publisher of the modules' events. Its job client only inserts: the worker
+// delivers them.
+func newPublisher(rt *runtime) (*events.Publisher, error) {
+	registry, err := eventRegistry()
+	if err != nil {
+		return nil, err
+	}
+	inserter, err := jobs.NewInserter(rt.pool, rt.logger)
+	if err != nil {
+		return nil, err
+	}
+	return events.NewPublisher(registry, inserter), nil
 }
