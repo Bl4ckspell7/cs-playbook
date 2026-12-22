@@ -269,20 +269,21 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /invites/{code}:
-    get:
-      operationId: getInvite
+  /invites/check:
+    post:
+      operationId: checkInvite
       summary: Check an invite
-      description: Answers for an invite that still works, and with a 404 for any other code.
+      description: |
+        Answers for an invite that still works, and with a 410 for any other code. The code travels in the
+        body, never in a URL, so no access log keeps it.
       tags: [identity]
       security: []
-      parameters:
-        - name: code
-          in: path
-          required: true
-          schema:
-            type: string
-            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteCode"
       responses:
         "200":
           description: The invite works.
@@ -290,11 +291,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InviteCheck"
-        "404":
+        "400":
+          $ref: "#/components/responses/Problem"
+        "410":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /invites/{code}/accounts:
+  /accounts:
     post:
       operationId: createAccount
       summary: Sign up with a password
@@ -303,13 +306,6 @@ paths:
         session cookie. The codes are stored hashed: this is the only time they are shown.
       tags: [identity]
       security: []
-      parameters:
-        - name: code
-          in: path
-          required: true
-          schema:
-            type: string
-            maxLength: 64
       requestBody:
         required: true
         content:
@@ -823,8 +819,12 @@ components:
           $ref: "#/components/schemas/Account"
     PasswordSignUpRequest:
       type: object
-      required: [username, displayName, password]
+      required: [invite, username, displayName, password]
       properties:
+        invite:
+          type: string
+          maxLength: 64
+          description: The invite's code.
         username:
           type: string
           maxLength: 64
@@ -1033,6 +1033,14 @@ components:
           description: An invite link of `discord.gg` or `discord.com/invite`; empty for none.
         public:
           type: boolean
+    InviteCode:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          description: The part of the invite link after `#`.
     InviteCheck:
       type: object
       required: [expiresAt, grantsAdmin]

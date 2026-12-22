@@ -21,7 +21,7 @@ func (b *browser) invite(uses int) string {
 	rec := b.do(http.MethodPost, "/api/v1/admin/invites", apigen.InviteRequest{ExpiresInDays: 7, MaxUses: uses})
 	expect(b.s.t, rec, http.StatusCreated)
 	link := decode[apigen.CreatedInvite](b.s.t, rec).Url
-	return link[strings.LastIndex(link, "/")+1:]
+	return link[strings.LastIndex(link, "#")+1:]
 }
 
 // link starts linking the dev sign-in as name and follows it back to the callback.

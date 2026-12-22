@@ -9,7 +9,8 @@
   import Button from "#lib/ui/Button.svelte";
   import Skeleton from "#lib/ui/Skeleton.svelte";
 
-  const code = $derived(page.params.code ?? "");
+  // In the fragment, which no server or Referer sees.
+  const code = $derived(page.url.hash.slice(1));
   const invite = inviteQuery(() => code);
   const me = meQuery();
 

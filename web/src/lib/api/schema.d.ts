@@ -157,27 +157,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/invites/{code}": {
+    "/invites/check": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Check an invite
-         * @description Answers for an invite that still works, and with a 404 for any other code.
+         * @description Answers for an invite that still works, and with a 410 for any other code. The code travels in the
+         *     body, never in a URL, so no access log keeps it.
          */
-        get: operations["getInvite"];
-        put?: never;
-        post?: never;
+        post: operations["checkInvite"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/invites/{code}/accounts": {
+    "/accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -478,6 +479,8 @@ export interface components {
             account: components["schemas"]["Account"];
         };
         PasswordSignUpRequest: {
+            /** @description The invite's code. */
+            invite: string;
             /** @description 3 to 24 letters a–z, digits, `_` and `-`; unique ignoring case. */
             username: string;
             /** @description 1 to 32 characters. */
@@ -591,6 +594,10 @@ export interface components {
             /** @description An invite link of `discord.gg` or `discord.com/invite`; empty for none. */
             discordInvite?: string;
             public?: boolean;
+        };
+        InviteCode: {
+            /** @description The part of the invite link after `#`. */
+            code: string;
         };
         InviteCheck: {
             /** Format: date-time */
@@ -915,16 +922,18 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    getInvite: {
+    checkInvite: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                code: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCode"];
+            };
+        };
         responses: {
             /** @description The invite works. */
             200: {
@@ -935,7 +944,8 @@ export interface operations {
                     "application/json": components["schemas"]["InviteCheck"];
                 };
             };
-            404: components["responses"]["Problem"];
+            400: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -943,9 +953,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                code: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {

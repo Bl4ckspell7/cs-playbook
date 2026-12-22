@@ -95,7 +95,7 @@ func kind(err error) apperr.Kind {
 
 func codeOf(t *testing.T, link string) string {
 	t.Helper()
-	code, ok := strings.CutPrefix(link, publicURL+"/join/")
+	code, ok := strings.CutPrefix(link, publicURL+"/join#")
 	if !ok || code == "" {
 		t.Fatalf("link %q is not a join link", link)
 	}
@@ -217,7 +217,7 @@ func TestBootstrapMakesTheFirstAdmin(t *testing.T) {
 	}
 
 	// The link worked once.
-	if _, err := h.svc.CheckInvite(ctx, code); kind(err) != apperr.NotFound {
+	if _, err := h.svc.CheckInvite(ctx, code); kind(err) != apperr.Gone {
 		t.Errorf("used link: %v", err)
 	}
 	if _, _, err := h.svc.Bootstrap(ctx, false); !errors.Is(err, app.ErrAdminExists) {
@@ -233,7 +233,7 @@ func TestBootstrapMakesTheFirstAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.CheckInvite(ctx, codeOf(t, first)); kind(err) != apperr.NotFound {
+	if _, err := h.svc.CheckInvite(ctx, codeOf(t, first)); kind(err) != apperr.Gone {
 		t.Errorf("an earlier forced link still works: %v", err)
 	}
 	if _, err := h.svc.CheckInvite(ctx, codeOf(t, second)); err != nil {
@@ -585,7 +585,7 @@ func TestInviteRules(t *testing.T) {
 	if list[0].Status(h.now) != domain.InviteRevoked {
 		t.Errorf("status %s, want revoked", list[0].Status(h.now))
 	}
-	if _, err := h.svc.CheckInvite(ctx, codeOf(t, created.URL)); kind(err) != apperr.NotFound {
+	if _, err := h.svc.CheckInvite(ctx, codeOf(t, created.URL)); kind(err) != apperr.Gone {
 		t.Errorf("a revoked invite checks out: %v", err)
 	}
 	if err := h.svc.RevokeInvite(ctx, admin, uuid.New()); kind(err) != apperr.NotFound {
@@ -594,7 +594,7 @@ func TestInviteRules(t *testing.T) {
 	if _, err := h.svc.CreateInvite(ctx, admin, app.InviteRequest{Days: 3, MaxUses: 1}); kind(err) != apperr.Invalid {
 		t.Errorf("3 days: %v, want Invalid", err)
 	}
-	if _, err := h.svc.CheckInvite(ctx, "no-such-code"); kind(err) != apperr.NotFound {
+	if _, err := h.svc.CheckInvite(ctx, "no-such-code"); kind(err) != apperr.Gone {
 		t.Errorf("an unknown code: %v", err)
 	}
 }

@@ -68,7 +68,9 @@ func (s *Service) CreateInvite(ctx context.Context, a actor.Actor, in InviteRequ
 	}, nil
 }
 
-func (s *Service) joinURL(code string) string { return s.publicURL + "/join/" + code }
+// joinURL carries the code in the fragment, which never reaches a server's access log or another site's
+// Referer.
+func (s *Service) joinURL(code string) string { return s.publicURL + "/join#" + code }
 
 // ListInvites returns the newest invites first.
 func (s *Service) ListInvites(ctx context.Context, a actor.Actor) ([]Invite, error) {
@@ -95,7 +97,7 @@ func (s *Service) RevokeInvite(ctx context.Context, a actor.Actor, id uuid.UUID)
 func (s *Service) CheckInvite(ctx context.Context, code string) (Invite, error) {
 	inv, err := s.store.InviteByCode(ctx, token.Hash(code))
 	if errors.Is(err, ErrNotFound) || err == nil && inv.Status(s.now()) != domain.InviteActive {
-		return Invite{}, apperr.New(apperr.NotFound, msgInviteGone)
+		return Invite{}, apperr.New(apperr.Gone, msgInviteGone)
 	}
 	return inv, err
 }

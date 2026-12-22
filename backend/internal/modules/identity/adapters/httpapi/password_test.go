@@ -14,8 +14,8 @@ const password = "correct horse battery"
 
 func (b *browser) passwordSignUp(code, username string) apigen.PasswordSet {
 	b.s.t.Helper()
-	rec := b.do(http.MethodPost, "/api/v1/invites/"+code+"/accounts",
-		apigen.PasswordSignUpRequest{Username: username, DisplayName: "Display " + username, Password: password})
+	rec := b.do(http.MethodPost, "/api/v1/accounts",
+		apigen.PasswordSignUpRequest{Invite: code, Username: username, DisplayName: "Display " + username, Password: password})
 	expect(b.s.t, rec, http.StatusCreated)
 	checkCookie(b.s.t, cookie(rec, b.s.sessionCookie()), b.s.base.Scheme == "https", app.SessionLifetime)
 	return decode[apigen.PasswordSet](b.s.t, rec)
@@ -58,14 +58,14 @@ func TestPasswordSignUpSignInAndOut(t *testing.T) {
 
 func TestPasswordProblemsCarryACode(t *testing.T) {
 	s := newSite(t, "https://cs.example.org")
-	rec := s.browser().do(http.MethodPost, "/api/v1/invites/"+s.bootstrap()+"/accounts",
-		apigen.PasswordSignUpRequest{Username: "boss", DisplayName: "Boss", Password: "short"})
+	rec := s.browser().do(http.MethodPost, "/api/v1/accounts",
+		apigen.PasswordSignUpRequest{Invite: s.bootstrap(), Username: "boss", DisplayName: "Boss", Password: "short"})
 	expect(t, rec, http.StatusBadRequest)
 	if p := decode[httpx.Problem](t, rec); p.Code != "password-short" {
 		t.Errorf("problem %+v, want code password-short", p)
 	}
-	gone := s.browser().do(http.MethodPost, "/api/v1/invites/no-such-code/accounts",
-		apigen.PasswordSignUpRequest{Username: "boss", DisplayName: "Boss", Password: password})
+	gone := s.browser().do(http.MethodPost, "/api/v1/accounts",
+		apigen.PasswordSignUpRequest{Invite: "no-such-code", Username: "boss", DisplayName: "Boss", Password: password})
 	expect(t, gone, http.StatusGone)
 }
 

@@ -27,7 +27,7 @@ export async function newInvite(
   });
   expect(response.status()).toBe(201);
   const { url, invite } = (await response.json()) as { url: string; invite: { id: string } };
-  return { code: url.slice(url.lastIndexOf("/") + 1), id: invite.id };
+  return { code: url.slice(url.lastIndexOf("#") + 1), id: invite.id };
 }
 
 // The code of a new one-use invite.
@@ -43,7 +43,7 @@ export async function devSignIn(page: Page, name: string): Promise<void> {
 
 // Signs name up through an invite, the whole way: invite page, sign-in, sign-up form.
 export async function signUp(page: Page, code: string, name: string): Promise<void> {
-  await page.goto(`/join/${code}`);
+  await page.goto(`/join#${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're invited");
   await devSignIn(page, name);
   await expect(page).toHaveURL("/sign-up");
@@ -61,8 +61,8 @@ export async function apiPasswordSignUp(
   code: string,
   username: string,
 ): Promise<string[]> {
-  const response = await request.post(`/api/v1/invites/${code}/accounts`, {
-    data: { username, displayName: username, password: goodPassword },
+  const response = await request.post("/api/v1/accounts", {
+    data: { invite: code, username, displayName: username, password: goodPassword },
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { recoveryCodes: string[] }).recoveryCodes;
@@ -113,7 +113,7 @@ export async function steamSignUp(
   steamID: string,
   name: string,
 ): Promise<void> {
-  await page.goto(`/join/${code}`);
+  await page.goto(`/join#${code}`);
   await continueWithSteam(page, steamID, name);
   await expect(page).toHaveURL("/sign-up");
   await expect(page.getByText("Signing up with Steam.")).toBeVisible();

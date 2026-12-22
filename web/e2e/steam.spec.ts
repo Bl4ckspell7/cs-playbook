@@ -17,7 +17,7 @@ test("signing up with Steam from an invite, then signing in with it", async ({
 }) => {
   const steamID = newSteamID();
   const name = uniqueName("steam");
-  await page.goto(`/join/${await createInvite(adminApi)}`);
+  await page.goto(`/join#${await createInvite(adminApi)}`);
   // Handoff 04: Steam leads, the password follows.
   await expect(page.getByRole("button", { name: "Continue with Steam" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign up with a password" })).toBeVisible();

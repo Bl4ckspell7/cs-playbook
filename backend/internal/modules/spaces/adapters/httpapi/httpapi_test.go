@@ -152,7 +152,7 @@ func (s *site) people() (boss, kim *browser) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	code := link[strings.LastIndex(link, "/")+1:]
+	code := link[strings.LastIndex(link, "#")+1:]
 	boss, kim = s.browser(), s.browser()
 	name := "boss"
 	start := boss.do(http.MethodPost, "/api/v1/sign-in/dev", apigen.SignInRequest{Hint: &name, Invite: &code})
@@ -165,8 +165,9 @@ func (s *site) people() (boss, kim *browser) {
 	invite := boss.do(http.MethodPost, "/api/v1/admin/invites", apigen.InviteRequest{ExpiresInDays: 7, MaxUses: 1})
 	expect(s.t, invite, http.StatusCreated, "")
 	link = decode[apigen.CreatedInvite](s.t, invite).Url
-	expect(s.t, kim.do(http.MethodPost, "/api/v1/invites/"+link[strings.LastIndex(link, "/")+1:]+"/accounts",
-		apigen.PasswordSignUpRequest{Username: "kim", DisplayName: "Kim", Password: "correct horse battery"}), http.StatusCreated, "")
+	expect(s.t, kim.do(http.MethodPost, "/api/v1/accounts", apigen.PasswordSignUpRequest{
+		Invite: link[strings.LastIndex(link, "#")+1:], Username: "kim", DisplayName: "Kim", Password: "correct horse battery",
+	}), http.StatusCreated, "")
 	return boss, kim
 }
 
