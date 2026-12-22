@@ -11,13 +11,8 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/token"
 )
 
-// RecentSignIn is how long after signing in a session may change the account's sign-in methods. A
-// stolen session cookie then can't add a way in of its own, or take the owner's away.
-const RecentSignIn = 10 * time.Minute
-
 // The codes of the failures the settings word themselves.
 const (
-	CodeSignInAgain = "sign-in-again"
 	CodeHasProvider = "has-provider"
 	CodeLastMethod  = "last-method"
 )
@@ -28,15 +23,10 @@ const (
 	linkState  = "link."
 )
 
-// recent fails unless the actor signed in within RecentSignIn.
+// recent fails unless the actor signed in recently: a stolen session cookie then can't add a way in of
+// its own, or take the owner's away.
 func (s *Service) recent(a actor.Actor) error {
-	if !a.SignedIn() {
-		return apperr.New(apperr.Unauthenticated, msgNotSignedIn)
-	}
-	if s.now().Sub(a.SignedInAt) > RecentSignIn {
-		return apperr.Coded(apperr.Forbidden, CodeSignInAgain, "Sign in again to change your sign-in methods.")
-	}
-	return nil
+	return a.RequireRecent(s.now(), "Sign in again to change your sign-in methods.")
 }
 
 // SignInMethods are an account's ways to sign in.
@@ -60,8 +50,7 @@ func (s *Service) SignInMethods(ctx context.Context, a actor.Actor) (SignInMetho
 	if err != nil {
 		return SignInMethods{}, err
 	}
-	left := max(0, a.SignedInAt.Add(RecentSignIn).Sub(s.now()))
-	return SignInMethods{Password: password, Logins: logins, RecentFor: left}, nil
+	return SignInMethods{Password: password, Logins: logins, RecentFor: a.RecentFor(s.now())}, nil
 }
 
 // StartLink starts adding a login of provider to the actor's account. The provider's answer comes

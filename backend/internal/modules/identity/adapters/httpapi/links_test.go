@@ -11,6 +11,7 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/api/apigen"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/adapters/discord/discordfake"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/identity/app"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
 )
 
@@ -137,9 +138,9 @@ func TestLinkProblems(t *testing.T) {
 	wantProblem(t, kim.do(http.MethodDelete, "/api/v1/me/sign-in-methods/dev", nil), http.StatusConflict, app.CodeLastMethod)
 
 	// Ten minutes after signing in, sign in again first.
-	*s.ahead = app.RecentSignIn + time.Minute
-	wantProblem(t, boss.do(http.MethodPost, "/api/v1/me/sign-in-methods/dev", apigen.LinkRequest{}), http.StatusForbidden, app.CodeSignInAgain)
-	wantProblem(t, kim.do(http.MethodDelete, "/api/v1/me/sign-in-methods/dev", nil), http.StatusForbidden, app.CodeSignInAgain)
+	*s.ahead = actor.RecentSignIn + time.Minute
+	wantProblem(t, boss.do(http.MethodPost, "/api/v1/me/sign-in-methods/dev", apigen.LinkRequest{}), http.StatusForbidden, actor.CodeSignInAgain)
+	wantProblem(t, kim.do(http.MethodDelete, "/api/v1/me/sign-in-methods/dev", nil), http.StatusForbidden, actor.CodeSignInAgain)
 
 	expect(t, s.browser().do(http.MethodGet, "/api/v1/me/sign-in-methods", nil), http.StatusUnauthorized)
 	expect(t, s.browser().do(http.MethodPost, "/api/v1/me/sign-in-methods/dev", apigen.LinkRequest{}), http.StatusUnauthorized)

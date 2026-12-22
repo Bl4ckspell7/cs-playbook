@@ -110,11 +110,11 @@ func TestChangingMethodsNeedsARecentSignIn(t *testing.T) {
 	up := h.signUp(h.invite(admin, 1), "test-1", "kim")
 	kim := h.actorOf(up)
 	m, err := h.svc.SignInMethods(t.Context(), kim)
-	if err != nil || m.RecentFor != app.RecentSignIn {
+	if err != nil || m.RecentFor != actor.RecentSignIn {
 		t.Fatalf("RecentFor %v, %v", m.RecentFor, err)
 	}
 
-	h.advance(app.RecentSignIn) // still just recent
+	h.advance(actor.RecentSignIn) // still just recent
 	if _, err := h.svc.StartLink(t.Context(), kim, "other", ""); err != nil {
 		t.Fatalf("StartLink at the limit: %v", err)
 	}
@@ -123,8 +123,8 @@ func TestChangingMethodsNeedsARecentSignIn(t *testing.T) {
 		t.Fatalf("RecentFor %v, %v", m.RecentFor, err)
 	}
 	_, err = h.svc.StartLink(t.Context(), kim, "other", "")
-	wantCode(t, err, apperr.Forbidden, app.CodeSignInAgain)
-	wantCode(t, h.svc.Unlink(t.Context(), kim, "test", up.Session.Token), apperr.Forbidden, app.CodeSignInAgain)
+	wantCode(t, err, apperr.Forbidden, actor.CodeSignInAgain)
+	wantCode(t, h.svc.Unlink(t.Context(), kim, "test", up.Session.Token), apperr.Forbidden, actor.CodeSignInAgain)
 
 	_, err = h.svc.StartLink(t.Context(), actor.Actor{}, "other", "")
 	wantFailure(t, err, apperr.Unauthenticated, "")
