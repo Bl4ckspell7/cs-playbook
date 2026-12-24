@@ -23,7 +23,7 @@ type JoinRequest struct {
 
 // JoinRequests returns who asks to join, the longest waiting first.
 func (s *Service) JoinRequests(ctx context.Context, a actor.Actor, slug string) ([]JoinRequest, error) {
-	t, err := s.managed(ctx, a, slug, msgRequests)
+	t, err := s.allowed(ctx, a, slug, policy.Manage, msgRequests)
 	if err != nil {
 		return nil, err
 	}

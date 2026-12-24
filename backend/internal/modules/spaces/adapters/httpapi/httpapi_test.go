@@ -28,6 +28,7 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/domain"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/httpx"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/seal"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/testutil/apitest"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/testutil/pgtest"
 )
@@ -44,11 +45,16 @@ type site struct {
 	api      *apitest.Client
 	// ahead moves both modules' clocks past the real one.
 	ahead time.Duration
+	box   *seal.Box
 }
 
 func newSite(t *testing.T) *site {
 	t.Helper()
-	s := &site{t: t}
+	box, err := seal.New("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &site{t: t, box: box}
 	logger := slog.New(slog.DiscardHandler)
 	registry, err := events.NewRegistry(postgres.PersonalSpaces())
 	if err != nil {
@@ -69,7 +75,7 @@ func newSite(t *testing.T) *site {
 	h, err := api.NewHandler(api.Deps{
 		Logger: logger, Identity: accounts,
 		Spaces: httpapi.New(app.New(app.Options{
-			Store: postgres.New(pool, publisher), People: s.identity, PublicURL: origin, Now: now,
+			Store: postgres.New(pool, publisher, s.box), People: s.identity, PublicURL: origin, Now: now,
 		})),
 	})
 	if err != nil {

@@ -68,6 +68,19 @@ func (s *Service) Members(ctx context.Context, a actor.Actor, slug string) ([]Me
 	return members, nil
 }
 
+// allowed returns the team at slug to an actor who may do action there, for reading what not everyone
+// who sees the team may see. forbidden tells the others so.
+func (s *Service) allowed(ctx context.Context, a actor.Actor, slug string, action policy.Action, forbidden string) (Team, error) {
+	if err := a.RequireSignIn(); err != nil {
+		return Team{}, err
+	}
+	t, err := find(ctx, s.store, a, slug, false)
+	if err == nil && !policy.Can(t.Role, action) {
+		err = apperr.New(apperr.Forbidden, forbidden)
+	}
+	return t, err
+}
+
 // manage runs fn with the team at slug locked, for an actor who may manage it. forbidden says what the
 // others may not do.
 func (s *Service) manage(ctx context.Context, a actor.Actor, slug, forbidden string, fn func(Store, Team) error) error {

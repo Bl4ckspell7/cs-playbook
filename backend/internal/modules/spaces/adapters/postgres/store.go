@@ -18,6 +18,7 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/app"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/modules/spaces/domain"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/policy"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/seal"
 )
 
 // PersonalSpaces gives each new account its personal space, in the transaction that creates the
@@ -42,13 +43,15 @@ type Store struct {
 	q         *spacesdb.Queries
 	tx        pgx.Tx // set inside InTx
 	publisher *events.Publisher
+	box       *seal.Box
 }
 
 var _ app.Store = (*Store)(nil)
 
-// New returns a store on pool that records events through publisher.
-func New(pool *pgxpool.Pool, publisher *events.Publisher) *Store {
-	return &Store{pool: pool, q: spacesdb.New(pool), publisher: publisher}
+// New returns a store on pool that records events through publisher and encrypts the teams' details
+// with box.
+func New(pool *pgxpool.Pool, publisher *events.Publisher, box *seal.Box) *Store {
+	return &Store{pool: pool, q: spacesdb.New(pool), publisher: publisher, box: box}
 }
 
 // InTx runs fn in a transaction, or in the current one when there is one.
@@ -61,7 +64,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*Store) error) error {
 		return fn(s)
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return fn(&Store{pool: s.pool, q: spacesdb.New(tx), tx: tx, publisher: s.publisher})
+		return fn(&Store{pool: s.pool, q: spacesdb.New(tx), tx: tx, publisher: s.publisher, box: s.box})
 	})
 }
 
@@ -129,6 +132,9 @@ func (s *Store) CreateTeam(ctx context.Context, t app.NewTeam, owner uuid.UUID, 
 			return err
 		}
 		if err := s.addSlug(ctx, space, t.Slug, now); err != nil {
+			return err
+		}
+		if err := s.q.InsertRoster(ctx, space); err != nil {
 			return err
 		}
 		return s.q.InsertMember(ctx, spacesdb.InsertMemberParams{
