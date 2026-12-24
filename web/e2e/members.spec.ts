@@ -1,40 +1,17 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import { apiPasswordSignUp, createInvite, goodPassword, uniqueName } from "./accounts.js";
+import {
+  createInvite,
+  goodPassword,
+  joinTeam,
+  newTeam,
+  newTeamInvite,
+  person,
+  refocus,
+  rowOf,
+  uniqueName,
+} from "./accounts.js";
 import { expect, expectAccessible, test } from "./fixtures.js";
-
-// Signs a new person up in page's browser. Their display name is the username.
-async function person(page: Page, admin: APIRequestContext, prefix: string): Promise<string> {
-  const username = uniqueName(prefix);
-  await apiPasswordSignUp(page.request, await createInvite(admin), username);
-  return username;
-}
-
-// A team made through the API by whoever page is signed in as.
-async function newTeam(page: Page, change: Record<string, boolean> = {}): Promise<string> {
-  const slug = `crew-${Math.random().toString(36).slice(2, 10)}`;
-  const created = await page.request.post("/api/v1/teams", { data: { slug, name: "Night Crew" } });
-  expect(created.status()).toBe(201);
-  const changed = await page.request.patch(`/api/v1/teams/${slug}`, { data: change });
-  expect(changed.status()).toBe(200);
-  return slug;
-}
-
-async function newTeamInvite(page: Page, slug: string, role = "viewer"): Promise<string> {
-  const response = await page.request.post(`/api/v1/teams/${slug}/invites`, { data: { role } });
-  expect(response.status()).toBe(201);
-  return ((await response.json()) as { url: string }).url;
-}
-
-// The row of someone in a list, by a name that is in no other row.
-function rowOf(page: Page, username: string): Locator {
-  return page.getByRole("main").getByRole("listitem").filter({ hasText: username });
-}
-
-// Coming back to the tab, which fetches again what is on screen.
-async function refocus(page: Page): Promise<void> {
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-}
 
 test("someone joins by invite, changes roles, is removed and stays out", async ({
   page,
@@ -261,9 +238,7 @@ test("handing a team over, then leaving it", async ({
   const slug = await newTeam(page);
   await page.goto(`/s/${slug}/settings`);
   await expect(page.getByText("Nobody else is in the team yet.")).toBeVisible();
-  const code = (await newTeamInvite(page, slug)).split("#").at(-1);
-  const joined = await otherPage.request.post("/api/v1/team-invites/join", { data: { code } });
-  expect(joined.status()).toBe(200);
+  await joinTeam(page, slug, otherPage);
 
   // The owner can't leave, and reads why.
   await page.getByRole("link", { name: "Members" }).click();

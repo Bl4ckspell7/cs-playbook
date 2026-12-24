@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { apiPasswordSignUp, createInvite, goodPassword, uniqueName } from "./accounts.js";
+import { apiPasswordSignUp, createInvite, goodPassword, refocus, uniqueName } from "./accounts.js";
 import { expect, expectAccessible, type FrameVariant, onlyIn, test } from "./fixtures.js";
 
 const frame = (): FrameVariant => test.info().project.name as FrameVariant;
@@ -30,11 +30,6 @@ async function openTeamSection(page: Page): Promise<void> {
       await page.getByRole("link", { name: "Your teams" }).click();
       break;
   }
-}
-
-// Coming back to the tab, which fetches again what is on screen.
-async function refocus(page: Page): Promise<void> {
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 }
 
 // A team made through the API by whoever page is signed in as.
