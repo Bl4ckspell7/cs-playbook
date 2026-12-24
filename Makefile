@@ -27,7 +27,10 @@ PG_IMAGE := $(shell sed -n 's/^const Image = "\(.*\)"$$/\1/p' backend/internal/t
 DEV_DATABASE_URL ?= postgres://cs_playbook:cs_playbook@127.0.0.1:55432/cs_playbook?sslmode=disable
 # Where you open the app in development: Vite, which sends /api and /auth on to the Go server.
 DEV_PUBLIC_URL   ?= http://localhost:5173
-DEV_ENV          = CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_PUBLIC_URL='$(DEV_PUBLIC_URL)' CSP_LOG_FORMAT=text
+# "cs-playbook development key only": public, so for development only.
+DEV_FIELD_KEY    ?= Y3MtcGxheWJvb2sgZGV2ZWxvcG1lbnQga2V5IG9ubHk=
+DEV_ENV          = CSP_DATABASE_URL='$(DEV_DATABASE_URL)' CSP_PUBLIC_URL='$(DEV_PUBLIC_URL)' \
+	CSP_FIELD_KEY='$(DEV_FIELD_KEY)' CSP_LOG_FORMAT=text
 DEV_COMPOSE      := $(ENGINE) compose -f deploy/compose.dev.yml
 
 # The browser tests get a database of their own on the dev Postgres, new for each run.

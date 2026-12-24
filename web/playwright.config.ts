@@ -31,6 +31,8 @@ export default defineConfig({
       CSP_LOG_FORMAT: "text",
       CSP_LOG_LEVEL: "error",
       CSP_DEV_FAKE_PROVIDERS: "true",
+      // The Makefile's development key.
+      CSP_FIELD_KEY: "Y3MtcGxheWJvb2sgZGV2ZWxvcG1lbnQga2V5IG9ubHk=",
     },
     reuseExistingServer: false,
     stdout: "ignore",
