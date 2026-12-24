@@ -178,3 +178,32 @@ DELETE FROM spaces.join_request WHERE space_id = @space_id AND account_id = @acc
 
 -- name: DeleteJoinRequests :exec
 DELETE FROM spaces.join_request WHERE space_id = @space_id;
+
+-- name: TeamSecret :one
+SELECT key_id, sealed FROM spaces.team_secret WHERE space_id = @space_id;
+
+-- name: SetTeamSecret :exec
+INSERT INTO spaces.team_secret (space_id, key_id, sealed, updated_at)
+VALUES (@space_id, @key_id, @sealed, @now)
+ON CONFLICT (space_id) DO UPDATE
+SET key_id = excluded.key_id, sealed = excluded.sealed, updated_at = excluded.updated_at;
+
+-- name: DeleteTeamSecret :exec
+DELETE FROM spaces.team_secret WHERE space_id = @space_id;
+
+-- The five places of a new team, in the colours the game gives teammates.
+-- name: InsertRoster :exec
+INSERT INTO spaces.roster_place (space_id, number, colour)
+VALUES (@space_id, 1, 'blue'), (@space_id, 2, 'green'), (@space_id, 3, 'yellow'), (@space_id, 4, 'orange'),
+    (@space_id, 5, 'purple');
+
+-- name: RosterOf :many
+SELECT number, colour, account_id, name, roles
+FROM spaces.roster_place
+WHERE space_id = @space_id
+ORDER BY number;
+
+-- name: SetPlace :exec
+UPDATE spaces.roster_place
+SET colour = @colour, account_id = sqlc.narg(account_id), name = sqlc.narg(name), roles = @roles
+WHERE space_id = @space_id AND number = @number;
