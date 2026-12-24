@@ -414,6 +414,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{slug}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A team's server and voice details
+         * @description For members only, never public. Stored encrypted; when the site no longer has the key, the answer is
+         *     a 409 with the code `details-unreadable`.
+         */
+        get: operations["getTeamDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a team's server and voice details
+         * @description For the owner and admins. Changes only the fields that are sent. Details that can't be decrypted
+         *     (409, code `details-unreadable`) are replaced when all fields are sent.
+         */
+        patch: operations["updateTeamDetails"];
+        trace?: never;
+    };
+    "/teams/{slug}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A team's roster
+         * @description For members only. The five players that strats and boards refer to by their number.
+         */
+        get: operations["getRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{slug}/roster/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a place on the roster
+         * @description For the owner and admins. Changes only the fields that are sent. A member who had another place
+         *     leaves it, and the place that had the colour gets this one's.
+         */
+        patch: operations["updateRosterPlace"];
+        trace?: never;
+    };
     "/teams/{slug}/invites": {
         parameters: {
             query?: never;
@@ -848,6 +925,61 @@ export interface components {
         TeamRoleChange: {
             /** @enum {string} */
             role: "admin" | "editor" | "viewer";
+        };
+        TeamDetails: {
+            /** @description The game server's address, with or without a port. */
+            server: string;
+            serverPassword: string;
+            /** @description Plain text with line breaks. */
+            voice: string;
+        };
+        TeamDetailsChange: {
+            /** @description A host or IP address, with or without a port; empty for none. */
+            server?: string;
+            /** @description Up to 64 characters without spaces, quotes and semicolons; empty for none. */
+            serverPassword?: string;
+            /** @description Up to 500 characters; empty for none. */
+            voice?: string;
+        };
+        /**
+         * @description One of the colours the game gives teammates. Each place has another one.
+         * @enum {string}
+         */
+        RosterColour: "blue" | "green" | "yellow" | "orange" | "purple";
+        RosterPlace: {
+            /** @description 1 to 5. */
+            number: number;
+            colour: components["schemas"]["RosterColour"];
+            /**
+             * Format: uuid
+             * @description The member on the place. Missing for someone without an account, and for nobody.
+             */
+            account?: string;
+            /** @description The member's. */
+            username?: string;
+            /** @description The player's display name. Missing when nobody is on the place. */
+            name?: string;
+            /** @description What they play, such as IGL or AWP. */
+            roles: string[];
+        };
+        Roster: {
+            places: components["schemas"]["RosterPlace"][];
+        };
+        /** @description Who is on a place, by one of the two. Nobody, with neither. */
+        RosterPlayer: {
+            /**
+             * Format: uuid
+             * @description A member of the team.
+             */
+            account?: string;
+            /** @description For someone without an account; 1 to 32 characters. */
+            name?: string;
+        };
+        RosterPlaceChange: {
+            player?: components["schemas"]["RosterPlayer"];
+            colour?: components["schemas"]["RosterColour"];
+            /** @description Up to 3, of 1 to 20 characters each. */
+            roles?: string[];
         };
         TeamHandOver: {
             /**
@@ -1649,6 +1781,128 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTeamDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The details, each empty when there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDetails"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTeamDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamDetailsChange"];
+            };
+        };
+        responses: {
+            /** @description The details as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDetails"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The five places, by number. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRosterPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The team's address, or one of its last 3 old ones. */
+                slug: components["parameters"]["TeamSlug"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RosterPlaceChange"];
+            };
+        };
+        responses: {
+            /** @description The whole roster as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"];
+                };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
