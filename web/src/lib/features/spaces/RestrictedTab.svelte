@@ -31,7 +31,10 @@
 <TeamFrame {tab}>
   {#snippet children(team)}
     {#if allowed(team)}
-      {@render content(team)}
+      <!-- Nothing opened or shown for one team carries over to the next. -->
+      {#key team.id}
+        {@render content(team)}
+      {/key}
     {:else}
       <h2 class="text-ink mt-6 text-lg font-semibold">{title}</h2>
       <p class="text-md text-ink-muted mt-2 max-w-[72ch]">{body}</p>

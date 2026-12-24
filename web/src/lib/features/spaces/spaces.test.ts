@@ -2,7 +2,26 @@ import { expect, test } from "bun:test";
 
 import type { Team } from "./api.js";
 import { currentTeam, teamHref, teamSectionHref, underSlug } from "./current.js";
+import {
+  changedDetails,
+  connectCommand,
+  followDetails,
+  isServer,
+  isServerPassword,
+  isVoice,
+} from "./details.js";
 import { canDelete, canManage, rolesFor } from "./roles.js";
+import {
+  alsoChanged,
+  changeOfPlace,
+  followPlace,
+  formOfPlace,
+  isPlayerName,
+  isRole,
+  noAccount,
+  nobody,
+  withRole,
+} from "./roster.js";
 import {
   aboutProblem,
   changeOf,
@@ -234,4 +253,119 @@ test("the form follows the team, except for what is being edited", () => {
   // Links that didn't change stay the same array, so their rows keep the focus.
   const typed = { ...before, links: [...before.links, { label: "", url: "" }] };
   expect(follow(before, typed, { ...latest, links: before.links }).links).toBe(typed.links);
+});
+
+test("the connect command, with and without a password", () => {
+  const details = { server: "203.0.113.10:27015", serverPassword: "", voice: "x" };
+  expect(connectCommand(details)).toBe("connect 203.0.113.10:27015");
+  expect(connectCommand({ ...details, serverPassword: "sample-pass" })).toBe(
+    'connect 203.0.113.10:27015; password "sample-pass"',
+  );
+});
+
+test("addresses and passwords can't carry another console command", () => {
+  for (const ok of [
+    "",
+    " 203.0.113.10:27015 ",
+    "cs.example.org",
+    "2001:db8::1",
+    "[2001:db8::1]:27015",
+    "::1",
+  ]) {
+    expect(isServer(ok)).toBe(true);
+  }
+  for (const bad of [
+    "203.0.113.10; quit",
+    "a.example:27015;quit",
+    "a b",
+    "http://a.example",
+    "a.example:",
+    "connect 203.0.113.10",
+    'a"b',
+  ]) {
+    expect(isServer(bad)).toBe(false);
+  }
+  expect(isServerPassword("")).toBe(true);
+  expect(isServerPassword("sample-pass_1!")).toBe(true);
+  for (const bad of ["a;b", "a b", 'a"b', "a'b", "a`b", "pässwort", "x".repeat(65)]) {
+    expect(isServerPassword(bad)).toBe(false);
+  }
+  expect(isVoice("ä".repeat(500))).toBe(true);
+  expect(isVoice("ä".repeat(501))).toBe(false);
+});
+
+test("the details form sends what changed and follows someone else's change", () => {
+  const before = { server: "a.example", serverPassword: "old", voice: "" };
+  const form = { ...before, voice: "Mumble" };
+  expect(changedDetails(before, form)).toEqual({ voice: "Mumble" });
+  expect(changedDetails(before, before)).toEqual({});
+  expect(followDetails(before, form, { ...before, serverPassword: "new" })).toEqual({
+    server: "a.example",
+    serverPassword: "new",
+    voice: "Mumble",
+  });
+});
+
+test("a roster place becomes a form and back", () => {
+  const member = {
+    number: 1,
+    colour: "blue",
+    account: "id-1",
+    username: "kesh",
+    name: "Kesh",
+    roles: ["IGL"],
+  } as const;
+  const places = [
+    { ...member, roles: [...member.roles] },
+    { number: 2, colour: "green", name: "Stand-in", roles: [] },
+    { number: 3, colour: "yellow", roles: [] },
+  ] as const;
+  const forms = places.map((p) => formOfPlace({ ...p, roles: [...p.roles] }));
+  expect(forms.map((f) => f.player)).toEqual(["id-1", noAccount, nobody]);
+  const empty = { player: nobody, name: "", colour: "purple", roles: [] } as const;
+  expect(forms.map((f) => changeOfPlace({ ...empty, roles: [] }, f))).toEqual([
+    { colour: "blue", roles: ["IGL"], player: { account: "id-1" } },
+    { colour: "green", player: { name: "Stand-in" } },
+    { colour: "yellow" },
+  ]);
+  expect(forms.map((f) => changeOfPlace(f, f))).toEqual([{}, {}, {}]);
+  expect(changeOfPlace(forms[1] ?? { ...empty, roles: [] }, { ...empty, roles: [] })).toEqual({
+    colour: "purple",
+    player: {},
+  });
+  // The name of a member never becomes that of someone without an account.
+  expect(forms[0]?.name).toBe("");
+
+  const all = places.map((p) => ({ ...p, roles: [...p.roles] }));
+  const third = { player: "id-1", name: "", colour: "green", roles: [] } as const;
+  const also = alsoChanged(all, 3, { ...third, roles: [] });
+  expect([also.left?.number, also.swapped?.number]).toEqual([1, 2]);
+  const same = alsoChanged(all, 1, formOfPlace(all[0] as (typeof all)[0]));
+  expect([same.left, same.swapped]).toEqual([undefined, undefined]);
+});
+
+test("a place that changes while it's edited: the edits stay, the rest follows", () => {
+  const before = { player: "id-1", name: "", colour: "blue", roles: ["IGL"] } as const;
+  const form = { ...before, roles: ["IGL", "AWP"] };
+  const latest = { player: noAccount, name: "Stand-in", colour: "green", roles: [] } as const;
+  const next = followPlace({ ...before, roles: ["IGL"] }, form, { ...latest, roles: [] });
+  expect(next).toEqual({ ...latest, roles: ["IGL", "AWP"] });
+  expect(changeOfPlace({ ...latest, roles: [] }, next)).toEqual({ roles: ["IGL", "AWP"] });
+});
+
+test("in-game roles: the suggested spelling, no doubles, at most three", () => {
+  expect(withRole([], " awp ")).toEqual(["AWP"]);
+  expect(withRole(["AWP"], "awp")).toEqual(["AWP"]);
+  expect(withRole(["coach"], "Coach")).toEqual(["coach"]);
+  expect(withRole(["a", "b", "c"], "d")).toEqual(["a", "b", "c"]);
+  expect([isRole(""), isRole("x".repeat(20)), isRole("x".repeat(21))]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  expect([isPlayerName(" "), isPlayerName("x".repeat(32)), isPlayerName("x".repeat(33))]).toEqual([
+    false,
+    true,
+    false,
+  ]);
 });

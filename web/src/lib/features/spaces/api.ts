@@ -12,6 +12,10 @@ export type TeamRequest = components["schemas"]["TeamRequest"];
 export type TeamChange = components["schemas"]["TeamChange"];
 export type TeamMember = components["schemas"]["TeamMember"];
 export type GivenRole = components["schemas"]["TeamRoleChange"]["role"];
+export type TeamDetails = components["schemas"]["TeamDetails"];
+export type TeamDetailsChange = components["schemas"]["TeamDetailsChange"];
+export type RosterPlace = components["schemas"]["RosterPlace"];
+export type RosterPlaceChange = components["schemas"]["RosterPlaceChange"];
 export type JoinRole = components["schemas"]["JoinRole"];
 export type JoinRequest = components["schemas"]["JoinRequest"];
 export type TeamInvite = components["schemas"]["TeamInvite"];
@@ -25,6 +29,8 @@ export const queryKeys = {
   team: (slug: string) => ["team", slug] as const,
   // Below the team's own, so refreshing or dropping the team takes them along.
   members: (slug: string) => ["team", slug, "members"] as const,
+  details: (slug: string) => ["team", slug, "details"] as const,
+  roster: (slug: string) => ["team", slug, "roster"] as const,
   invites: (slug: string) => ["team", slug, "invites"] as const,
   requests: (slug: string) => ["team", slug, "requests"] as const,
   invite: (code: string) => ["team-invite", code] as const,
@@ -206,4 +212,44 @@ export async function dropJoinRequest(slug: string, account: string): Promise<vo
       params: { path: { slug, account } },
     }),
   );
+}
+
+// The server and voice details, for members only.
+export function teamDetailsQuery(slug: () => string) {
+  return createQuery(() => ({
+    queryKey: queryKeys.details(slug()),
+    queryFn: async () =>
+      unwrap(await api.GET("/teams/{slug}/details", { params: { path: { slug: slug() } } })),
+  }));
+}
+
+export async function updateTeamDetails(
+  slug: string,
+  change: TeamDetailsChange,
+): Promise<TeamDetails> {
+  return unwrap(
+    await api.PATCH("/teams/{slug}/details", { params: { path: { slug } }, body: change }),
+  );
+}
+
+// The five places, for members only.
+export function rosterQuery(slug: () => string) {
+  return createQuery(() => ({
+    queryKey: queryKeys.roster(slug()),
+    queryFn: async () =>
+      unwrap(await api.GET("/teams/{slug}/roster", { params: { path: { slug: slug() } } })).places,
+  }));
+}
+
+// Returns the whole roster: another place may change along.
+export async function updateRosterPlace(
+  slug: string,
+  number: number,
+  change: RosterPlaceChange,
+): Promise<RosterPlace[]> {
+  const result = await api.PATCH("/teams/{slug}/roster/{number}", {
+    params: { path: { slug, number } },
+    body: change,
+  });
+  return unwrap(result).places;
 }

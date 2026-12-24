@@ -15,6 +15,7 @@
   import { queryKeys, storeTeam, type Team, updateTeam } from "./api.js";
   import { teamHref } from "./current.js";
   import DeleteTeam from "./DeleteTeam.svelte";
+  import DetailsSettings from "./DetailsSettings.svelte";
   import {
     aboutError,
     discordError,
@@ -29,7 +30,7 @@
   import { canDelete } from "./roles.js";
   import { changeOf, follow, formOf, linksMax, type TeamForm, tidy } from "./rules.js";
 
-  // One instance per team: the page keys it by the team's id.
+  // One instance per team: RestrictedTab keys it by the team's id.
   let { team }: { team: Team } = $props();
 
   const queryClient = useQueryClient();
@@ -282,6 +283,8 @@
     {m.team_save()}
   </Button>
 </form>
+
+<DetailsSettings {team} />
 
 <section aria-labelledby="team-visibility" class="mt-10 max-w-xl">
   <h2 id="team-visibility" class="text-ink text-lg font-semibold">{m.team_visibility()}</h2>

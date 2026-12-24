@@ -8,6 +8,7 @@
   import AskToJoin from "./AskToJoin.svelte";
   import { teamHref } from "./current.js";
   import { canManage } from "./roles.js";
+  import ServerAndVoice from "./ServerAndVoice.svelte";
   import { parseUrl } from "./rules.js";
 
   let { team }: { team: Team } = $props();
@@ -27,7 +28,9 @@
 </script>
 
 <div class="mt-6 flex max-w-xl flex-col gap-8">
-  {#if !team.role}
+  {#if team.role}
+    <ServerAndVoice {team} />
+  {:else}
     <AskToJoin {team} />
   {/if}
   {#if empty}
