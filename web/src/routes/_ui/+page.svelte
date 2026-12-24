@@ -35,6 +35,8 @@
   import Switch from "#lib/ui/Switch.svelte";
   import TextArea from "#lib/ui/TextArea.svelte";
   import PasswordField from "#lib/ui/PasswordField.svelte";
+  import { type PlayerColour, playerColours } from "#lib/ui/player.js";
+  import PlayerToken from "#lib/ui/PlayerToken.svelte";
   import TextField from "#lib/ui/TextField.svelte";
   import { toasts } from "#lib/ui/toast.svelte.js";
   import UtilityChip from "#lib/ui/UtilityChip.svelte";
@@ -397,6 +399,17 @@
     <Avatar name="kesh" size={32} label="kesh" />
     <Avatar name="Ärger" size={32} label="Ärger" />
     <Avatar name="" size={32} label="No name" />
+  </div>
+</section>
+
+<section aria-labelledby="ui-players">
+  {@render heading("ui-players", "Player tokens")}
+  <div class={row}>
+    {#each Object.keys(playerColours) as PlayerColour[] as colour, i (colour)}
+      <PlayerToken number={i + 1} {colour} size={32} />
+    {/each}
+    <PlayerToken number={1} colour="blue" size={28} />
+    <PlayerToken number={1} colour="blue" size={24} label="Place 1" />
   </div>
 </section>
 

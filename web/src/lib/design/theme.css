@@ -32,12 +32,14 @@
   --radius-xs: 2px;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --color-p1: #4C9BFF;
-  --color-p2: #3DBE7A;
-  --color-p3: #E8C547;
-  --color-p4: #F08A3C;
-  --color-p5: #A78BFA;
+  /* CS2's own teammate colours: the defaults of cl_teammate_color_1 to _5, not the handoff's. */
+  --color-p1: #88CEF5;
+  --color-p2: #009E80;
+  --color-p3: #F1E441;
+  --color-p4: #E6802A;
+  --color-p5: #BD2C96;
   --color-on-roster: #0F1011;
+  --color-on-p5: #FFFFFF;
 }
 
 /* Semantic colours point at runtime variables so one class works in both themes. */
