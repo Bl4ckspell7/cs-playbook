@@ -64,6 +64,33 @@ func (e JoinRole) Valid() bool {
 	}
 }
 
+// Defines values for RosterColour.
+const (
+	RosterColourBlue   RosterColour = "blue"
+	RosterColourGreen  RosterColour = "green"
+	RosterColourOrange RosterColour = "orange"
+	RosterColourPurple RosterColour = "purple"
+	RosterColourYellow RosterColour = "yellow"
+)
+
+// Valid indicates whether the value is a known member of the RosterColour enum.
+func (e RosterColour) Valid() bool {
+	switch e {
+	case RosterColourBlue:
+		return true
+	case RosterColourGreen:
+		return true
+	case RosterColourOrange:
+		return true
+	case RosterColourPurple:
+		return true
+	case RosterColourYellow:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamRole.
 const (
 	TeamRoleAdmin  TeamRole = "admin"
@@ -356,6 +383,56 @@ type RecoveryRequest struct {
 	Username string `json:"username"`
 }
 
+// Roster defines model for Roster.
+type Roster struct {
+	Places []RosterPlace `json:"places"`
+}
+
+// RosterColour One of the colours the game gives teammates. Each place has another one.
+type RosterColour string
+
+// RosterPlace defines model for RosterPlace.
+type RosterPlace struct {
+	// Account The member on the place. Missing for someone without an account, and for nobody.
+	Account *openapi_types.UUID `json:"account,omitempty"`
+
+	// Colour One of the colours the game gives teammates. Each place has another one.
+	Colour RosterColour `json:"colour"`
+
+	// Name The player's display name. Missing when nobody is on the place.
+	Name *string `json:"name,omitempty"`
+
+	// Number 1 to 5.
+	Number int `json:"number"`
+
+	// Roles What they play, such as IGL or AWP.
+	Roles []string `json:"roles"`
+
+	// Username The member's.
+	Username *string `json:"username,omitempty"`
+}
+
+// RosterPlaceChange defines model for RosterPlaceChange.
+type RosterPlaceChange struct {
+	// Colour One of the colours the game gives teammates. Each place has another one.
+	Colour *RosterColour `json:"colour,omitempty"`
+
+	// Player Who is on a place, by one of the two. Nobody, with neither.
+	Player *RosterPlayer `json:"player,omitempty"`
+
+	// Roles Up to 3, of 1 to 20 characters each.
+	Roles *[]string `json:"roles,omitempty"`
+}
+
+// RosterPlayer Who is on a place, by one of the two. Nobody, with neither.
+type RosterPlayer struct {
+	// Account A member of the team.
+	Account *openapi_types.UUID `json:"account,omitempty"`
+
+	// Name For someone without an account; 1 to 32 characters.
+	Name *string `json:"name,omitempty"`
+}
+
 // SignInMethods defines model for SignInMethods.
 type SignInMethods struct {
 	Logins []Login `json:"logins"`
@@ -456,6 +533,28 @@ type TeamChange struct {
 	Public *bool       `json:"public,omitempty"`
 	Slug   *string     `json:"slug,omitempty"`
 	Tag    *string     `json:"tag,omitempty"`
+}
+
+// TeamDetails defines model for TeamDetails.
+type TeamDetails struct {
+	// Server The game server's address, with or without a port.
+	Server         string `json:"server"`
+	ServerPassword string `json:"serverPassword"`
+
+	// Voice Plain text with line breaks.
+	Voice string `json:"voice"`
+}
+
+// TeamDetailsChange defines model for TeamDetailsChange.
+type TeamDetailsChange struct {
+	// Server A host or IP address, with or without a port; empty for none.
+	Server *string `json:"server,omitempty"`
+
+	// ServerPassword Up to 64 characters without spaces, quotes and semicolons; empty for none.
+	ServerPassword *string `json:"serverPassword,omitempty"`
+
+	// Voice Up to 500 characters; empty for none.
+	Voice *string `json:"voice,omitempty"`
 }
 
 // TeamHandOver defines model for TeamHandOver.
@@ -634,6 +733,9 @@ type CreateTeamJSONRequestBody = TeamRequest
 // UpdateTeamJSONRequestBody defines body for UpdateTeam for application/json ContentType.
 type UpdateTeamJSONRequestBody = TeamChange
 
+// UpdateTeamDetailsJSONRequestBody defines body for UpdateTeamDetails for application/json ContentType.
+type UpdateTeamDetailsJSONRequestBody = TeamDetailsChange
+
 // CreateTeamInviteJSONRequestBody defines body for CreateTeamInvite for application/json ContentType.
 type CreateTeamInviteJSONRequestBody = TeamInviteRequest
 
@@ -645,6 +747,9 @@ type SetTeamRoleJSONRequestBody = TeamRoleChange
 
 // HandOverTeamJSONRequestBody defines body for HandOverTeam for application/json ContentType.
 type HandOverTeamJSONRequestBody = TeamHandOver
+
+// UpdateRosterPlaceJSONRequestBody defines body for UpdateRosterPlace for application/json ContentType.
+type UpdateRosterPlaceJSONRequestBody = RosterPlaceChange
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -723,6 +828,12 @@ type ServerInterface interface {
 	// UpdateTeam Change a team's page and settings
 	// (PATCH /teams/{slug})
 	UpdateTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// GetTeamDetails A team's server and voice details
+	// (GET /teams/{slug}/details)
+	GetTeamDetails(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// UpdateTeamDetails Change a team's server and voice details
+	// (PATCH /teams/{slug}/details)
+	UpdateTeamDetails(w http.ResponseWriter, r *http.Request, slug TeamSlug)
 	// ListTeamInvites List a team's invites
 	// (GET /teams/{slug}/invites)
 	ListTeamInvites(w http.ResponseWriter, r *http.Request, slug TeamSlug)
@@ -756,6 +867,12 @@ type ServerInterface interface {
 	// HandOverTeam Hand a team over
 	// (PUT /teams/{slug}/owner)
 	HandOverTeam(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// GetRoster A team's roster
+	// (GET /teams/{slug}/roster)
+	GetRoster(w http.ResponseWriter, r *http.Request, slug TeamSlug)
+	// UpdateRosterPlace Change a place on the roster
+	// (PATCH /teams/{slug}/roster/{number})
+	UpdateRosterPlace(w http.ResponseWriter, r *http.Request, slug TeamSlug, number int)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1201,6 +1318,58 @@ func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetTeamDetails operation middleware
+func (siw *ServerInterfaceWrapper) GetTeamDetails(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTeamDetails(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTeamDetails operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTeamDetails(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTeamDetails(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTeamInvites operation middleware
 func (siw *ServerInterfaceWrapper) ListTeamInvites(w http.ResponseWriter, r *http.Request) {
 
@@ -1532,6 +1701,67 @@ func (siw *ServerInterfaceWrapper) HandOverTeam(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetRoster operation middleware
+func (siw *ServerInterfaceWrapper) GetRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRoster(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRosterPlace operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRosterPlace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug TeamSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRosterPlace(w, r, slug, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1676,6 +1906,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}/members/{account}", wrapper.RemoveTeamMember)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/teams/{slug}/members/{account}", wrapper.SetTeamRole)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/teams/{slug}/owner", wrapper.HandOverTeam)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/details", wrapper.GetTeamDetails)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/teams/{slug}/details", wrapper.UpdateTeamDetails)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/roster", wrapper.GetRoster)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/teams/{slug}/roster/{number}", wrapper.UpdateRosterPlace)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/teams/{slug}/invites", wrapper.ListTeamInvites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/teams/{slug}/invites", wrapper.CreateTeamInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/teams/{slug}/invites/{id}", wrapper.EndTeamInvite)
@@ -3654,6 +3888,215 @@ func (response UpdateTeamdefaultApplicationProblemPlusJSONResponse) VisitUpdateT
 	return err
 }
 
+type GetTeamDetailsRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type GetTeamDetailsResponseObject interface {
+	VisitGetTeamDetailsResponse(w http.ResponseWriter) error
+}
+
+type GetTeamDetails200JSONResponse TeamDetails
+
+func (response GetTeamDetails200JSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamDetails401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetTeamDetails401ApplicationProblemPlusJSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamDetails403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTeamDetails403ApplicationProblemPlusJSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamDetails404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTeamDetails404ApplicationProblemPlusJSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamDetails409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTeamDetails409ApplicationProblemPlusJSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamDetailsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTeamDetailsdefaultApplicationProblemPlusJSONResponse) VisitGetTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetailsRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+	Body *UpdateTeamDetailsJSONRequestBody
+}
+
+type UpdateTeamDetailsResponseObject interface {
+	VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error
+}
+
+type UpdateTeamDetails200JSONResponse TeamDetails
+
+func (response UpdateTeamDetails200JSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetails400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTeamDetails400ApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetails401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTeamDetails401ApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetails403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTeamDetails403ApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetails404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTeamDetails404ApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetails409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTeamDetails409ApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeamDetailsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateTeamDetailsdefaultApplicationProblemPlusJSONResponse) VisitUpdateTeamDetailsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTeamInvitesRequestObject struct {
 	Slug TeamSlug `json:"slug"`
 }
@@ -4604,6 +5047,202 @@ func (response HandOverTeamdefaultApplicationProblemPlusJSONResponse) VisitHandO
 	return err
 }
 
+type GetRosterRequestObject struct {
+	Slug TeamSlug `json:"slug"`
+}
+
+type GetRosterResponseObject interface {
+	VisitGetRosterResponse(w http.ResponseWriter) error
+}
+
+type GetRoster200JSONResponse Roster
+
+func (response GetRoster200JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetRoster401ApplicationProblemPlusJSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRoster403ApplicationProblemPlusJSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRoster404ApplicationProblemPlusJSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRosterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRosterdefaultApplicationProblemPlusJSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlaceRequestObject struct {
+	Slug   TeamSlug `json:"slug"`
+	Number int      `json:"number"`
+	Body   *UpdateRosterPlaceJSONRequestBody
+}
+
+type UpdateRosterPlaceResponseObject interface {
+	VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error
+}
+
+type UpdateRosterPlace200JSONResponse Roster
+
+func (response UpdateRosterPlace200JSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlace400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateRosterPlace400ApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlace401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRosterPlace401ApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlace403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRosterPlace403ApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlace404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRosterPlace404ApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlace409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRosterPlace409ApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRosterPlacedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateRosterPlacedefaultApplicationProblemPlusJSONResponse) VisitUpdateRosterPlaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateAccount Sign up with a password
@@ -4681,6 +5320,12 @@ type StrictServerInterface interface {
 	// UpdateTeam Change a team's page and settings
 	// (PATCH /teams/{slug})
 	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
+	// GetTeamDetails A team's server and voice details
+	// (GET /teams/{slug}/details)
+	GetTeamDetails(ctx context.Context, request GetTeamDetailsRequestObject) (GetTeamDetailsResponseObject, error)
+	// UpdateTeamDetails Change a team's server and voice details
+	// (PATCH /teams/{slug}/details)
+	UpdateTeamDetails(ctx context.Context, request UpdateTeamDetailsRequestObject) (UpdateTeamDetailsResponseObject, error)
 	// ListTeamInvites List a team's invites
 	// (GET /teams/{slug}/invites)
 	ListTeamInvites(ctx context.Context, request ListTeamInvitesRequestObject) (ListTeamInvitesResponseObject, error)
@@ -4714,6 +5359,12 @@ type StrictServerInterface interface {
 	// HandOverTeam Hand a team over
 	// (PUT /teams/{slug}/owner)
 	HandOverTeam(ctx context.Context, request HandOverTeamRequestObject) (HandOverTeamResponseObject, error)
+	// GetRoster A team's roster
+	// (GET /teams/{slug}/roster)
+	GetRoster(ctx context.Context, request GetRosterRequestObject) (GetRosterResponseObject, error)
+	// UpdateRosterPlace Change a place on the roster
+	// (PATCH /teams/{slug}/roster/{number})
+	UpdateRosterPlace(ctx context.Context, request UpdateRosterPlaceRequestObject) (UpdateRosterPlaceResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -5470,6 +6121,65 @@ func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, slug
 	}
 }
 
+// GetTeamDetails operation middleware
+func (sh *strictHandler) GetTeamDetails(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request GetTeamDetailsRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTeamDetails(ctx, request.(GetTeamDetailsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTeamDetails")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTeamDetailsResponseObject); ok {
+		if err := validResponse.VisitGetTeamDetailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTeamDetails operation middleware
+func (sh *strictHandler) UpdateTeamDetails(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request UpdateTeamDetailsRequestObject
+
+	request.Slug = slug
+
+	var body UpdateTeamDetailsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateTeamDetails(ctx, request.(UpdateTeamDetailsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTeamDetails")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTeamDetailsResponseObject); ok {
+		if err := validResponse.VisitUpdateTeamDetailsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTeamInvites operation middleware
 func (sh *strictHandler) ListTeamInvites(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
 	var request ListTeamInvitesRequestObject
@@ -5789,128 +6499,202 @@ func (sh *strictHandler) HandOverTeam(w http.ResponseWriter, r *http.Request, sl
 	}
 }
 
+// GetRoster operation middleware
+func (sh *strictHandler) GetRoster(w http.ResponseWriter, r *http.Request, slug TeamSlug) {
+	var request GetRosterRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRoster(ctx, request.(GetRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRosterResponseObject); ok {
+		if err := validResponse.VisitGetRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRosterPlace operation middleware
+func (sh *strictHandler) UpdateRosterPlace(w http.ResponseWriter, r *http.Request, slug TeamSlug, number int) {
+	var request UpdateRosterPlaceRequestObject
+
+	request.Slug = slug
+	request.Number = number
+
+	var body UpdateRosterPlaceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRosterPlace(ctx, request.(UpdateRosterPlaceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRosterPlace")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRosterPlaceResponseObject); ok {
+		if err := validResponse.VisitUpdateRosterPlaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"xOq1JV12WhpWlTGI+SC7/Z8BAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

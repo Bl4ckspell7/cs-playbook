@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 // Where Playwright starts the server, and the binary it starts: built by make e2e with the web app
 // and the dev sign-in.
@@ -122,4 +122,48 @@ export async function steamSignUp(
   await expect(page.getByLabel("Display name", { exact: true })).toHaveValue(name);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/");
+}
+
+// Signs a new person up in page's browser. Their display name is the username.
+export async function person(
+  page: Page,
+  admin: APIRequestContext,
+  prefix: string,
+): Promise<string> {
+  const username = uniqueName(prefix);
+  await apiPasswordSignUp(page.request, await createInvite(admin), username);
+  return username;
+}
+
+// A team made through the API by whoever page is signed in as.
+export async function newTeam(page: Page, change: Record<string, boolean> = {}): Promise<string> {
+  const slug = `crew-${Math.random().toString(36).slice(2, 10)}`;
+  const created = await page.request.post("/api/v1/teams", { data: { slug, name: "Night Crew" } });
+  expect(created.status()).toBe(201);
+  const changed = await page.request.patch(`/api/v1/teams/${slug}`, { data: change });
+  expect(changed.status()).toBe(200);
+  return slug;
+}
+
+export async function newTeamInvite(page: Page, slug: string, role = "viewer"): Promise<string> {
+  const response = await page.request.post(`/api/v1/teams/${slug}/invites`, { data: { role } });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { url: string }).url;
+}
+
+// Lets the person behind other into page's team.
+export async function joinTeam(page: Page, slug: string, other: Page): Promise<void> {
+  const code = (await newTeamInvite(page, slug)).split("#").at(-1);
+  const joined = await other.request.post("/api/v1/team-invites/join", { data: { code } });
+  expect(joined.status()).toBe(200);
+}
+
+// The row of someone in a list, by a text that is in no other row.
+export function rowOf(page: Page, text: string): Locator {
+  return page.getByRole("main").getByRole("listitem").filter({ hasText: text });
+}
+
+// Coming back to the tab, which fetches again what is on screen.
+export async function refocus(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 }

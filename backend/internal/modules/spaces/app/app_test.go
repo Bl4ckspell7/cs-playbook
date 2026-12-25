@@ -1,10 +1,13 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -25,6 +28,7 @@ import (
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/actor"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/apperr"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/policy"
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/seal"
 	"github.com/Bl4ckspell7/cs-playbook/backend/internal/testutil/pgtest"
 )
 
@@ -38,6 +42,7 @@ type harness struct {
 	publisher *events.Publisher
 	svc       *app.Service
 	now       time.Time
+	log       bytes.Buffer
 }
 
 func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
@@ -53,15 +58,29 @@ func newHarnessWith(t *testing.T, wrap func(app.Store) app.Store) *harness {
 		t: t, pool: pgtest.New(t), now: time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC),
 		publisher: events.NewPublisher(registry, nil), // nothing is queued, so no job client is needed
 	}
-	var store app.Store = postgres.New(h.pool, h.publisher)
+	var store app.Store = postgres.New(h.pool, h.publisher, fieldBox(t, 1))
 	if wrap != nil {
 		store = wrap(store)
 	}
-	h.svc = app.New(app.Options{
-		Store: store, People: identitydb.New(h.pool, h.publisher), PublicURL: publicURL,
-		Now: func() time.Time { return h.now },
-	})
+	h.svc = h.service(store)
 	return h
+}
+
+// fieldBox encrypts with a key that differs by n.
+func fieldBox(t *testing.T, n byte) *seal.Box {
+	t.Helper()
+	box, err := seal.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{n}, seal.KeySize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
+
+func (h *harness) service(store app.Store) *app.Service {
+	return app.New(app.Options{
+		Store: store, People: identitydb.New(h.pool, h.publisher), PublicURL: publicURL,
+		Now: func() time.Time { return h.now }, Logger: slog.New(slog.NewTextHandler(&h.log, nil)),
+	})
 }
 
 // account makes an account the way identity does: its row and the event in one transaction. The actor
@@ -369,6 +388,10 @@ func TestDeleteTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := h.svc.UpdateDetails(t.Context(), kim, "rotfuchs", app.DetailsChange{Voice: ptr("ts.example.com")}); err != nil {
+		t.Fatal(err)
+	}
+
 	h.now = h.now.Add(actor.RecentSignIn + time.Second)
 	wantFailure(t, h.svc.DeleteTeam(t.Context(), kim, "rotfuchs"), apperr.Forbidden, actor.CodeSignInAgain)
 	if _, err := h.svc.Team(t.Context(), kim, "rotfuchs"); err != nil {
@@ -379,7 +402,7 @@ func TestDeleteTeam(t *testing.T) {
 	if err := h.svc.DeleteTeam(t.Context(), kim, "rotfuchs"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"team", "team_link", "team_slug"} {
+	for _, table := range []string{"team", "team_link", "team_slug", "team_secret", "roster_place"} {
 		if n := h.count("SELECT count(*) FROM spaces." + table); n != 0 {
 			t.Errorf("%d rows left in %s", n, table)
 		}

@@ -639,6 +639,130 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /teams/{slug}/details:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    get:
+      operationId: getTeamDetails
+      summary: A team's server and voice details
+      description: |
+        For members only, never public. Stored encrypted; when the site no longer has the key, the answer is
+        a 409 with the code `details-unreadable`.
+      tags: [teams]
+      responses:
+        "200":
+          description: The details, each empty when there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamDetails"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateTeamDetails
+      summary: Change a team's server and voice details
+      description: |
+        For the owner and admins. Changes only the fields that are sent. Details that can't be decrypted
+        (409, code `details-unreadable`) are replaced when all fields are sent.
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamDetailsChange"
+      responses:
+        "200":
+          description: The details as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamDetails"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/roster:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+    get:
+      operationId: getRoster
+      summary: A team's roster
+      description: For members only. The five players that strats and boards refer to by their number.
+      tags: [teams]
+      responses:
+        "200":
+          description: The five places, by number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /teams/{slug}/roster/{number}:
+    parameters:
+      - $ref: "#/components/parameters/TeamSlug"
+      - name: number
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5
+    patch:
+      operationId: updateRosterPlace
+      summary: Change a place on the roster
+      description: |
+        For the owner and admins. Changes only the fields that are sent. A member who had another place
+        leaves it, and the place that had the colour gets this one's.
+      tags: [teams]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RosterPlaceChange"
+      responses:
+        "200":
+          description: The whole roster as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Roster"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /teams/{slug}/invites:
     parameters:
       - $ref: "#/components/parameters/TeamSlug"
@@ -1417,6 +1541,95 @@ components:
         role:
           type: string
           enum: [admin, editor, viewer]
+    TeamDetails:
+      type: object
+      required: [server, serverPassword, voice]
+      properties:
+        server:
+          type: string
+          description: The game server's address, with or without a port.
+        serverPassword:
+          type: string
+        voice:
+          type: string
+          description: Plain text with line breaks.
+    TeamDetailsChange:
+      type: object
+      properties:
+        server:
+          type: string
+          maxLength: 300
+          description: A host or IP address, with or without a port; empty for none.
+        serverPassword:
+          type: string
+          maxLength: 200
+          description: Up to 64 characters without spaces, quotes and semicolons; empty for none.
+        voice:
+          type: string
+          maxLength: 4000
+          description: Up to 500 characters; empty for none.
+    RosterColour:
+      type: string
+      enum: [blue, green, yellow, orange, purple]
+      description: One of the colours the game gives teammates. Each place has another one.
+    RosterPlace:
+      type: object
+      required: [number, colour, roles]
+      properties:
+        number:
+          type: integer
+          description: 1 to 5.
+        colour:
+          $ref: "#/components/schemas/RosterColour"
+        account:
+          type: string
+          format: uuid
+          description: The member on the place. Missing for someone without an account, and for nobody.
+        username:
+          type: string
+          description: The member's.
+        name:
+          type: string
+          description: The player's display name. Missing when nobody is on the place.
+        roles:
+          type: array
+          description: What they play, such as IGL or AWP.
+          items:
+            type: string
+    Roster:
+      type: object
+      required: [places]
+      properties:
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterPlace"
+    RosterPlayer:
+      type: object
+      description: Who is on a place, by one of the two. Nobody, with neither.
+      properties:
+        account:
+          type: string
+          format: uuid
+          description: A member of the team.
+        name:
+          type: string
+          maxLength: 128
+          description: For someone without an account; 1 to 32 characters.
+    RosterPlaceChange:
+      type: object
+      properties:
+        player:
+          $ref: "#/components/schemas/RosterPlayer"
+        colour:
+          $ref: "#/components/schemas/RosterColour"
+        roles:
+          type: array
+          maxItems: 10
+          description: Up to 3, of 1 to 20 characters each.
+          items:
+            type: string
+            maxLength: 80
     TeamHandOver:
       type: object
       required: [account]

@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Bl4ckspell7/cs-playbook/backend/internal/platform/seal"
 )
 
 // Config is the validated configuration shared by every command that touches the database.
@@ -33,6 +35,9 @@ type Config struct {
 	// are empty when it has none, and then Discord sign-in is off.
 	DiscordClientID     string
 	DiscordClientSecret Secret
+	// FieldKey encrypts single fields in the database, such as a team's server password: one or more
+	// keys as seal.New reads them. Only serve requires it.
+	FieldKey Secret
 	// DevFakeProviders points Steam and Discord sign-in at the fakes of development builds.
 	DevFakeProviders bool
 }
@@ -50,6 +55,7 @@ const (
 	envSteamKey    = "CSP_STEAM_API_KEY"
 	envDiscordID   = "CSP_DISCORD_CLIENT_ID"
 	envDiscordKey  = "CSP_DISCORD_CLIENT_SECRET"
+	envFieldKey    = "CSP_FIELD_KEY"
 	envFakes       = "CSP_DEV_FAKE_PROVIDERS"
 )
 
@@ -61,7 +67,7 @@ const (
 
 var (
 	plainVars  = []string{envHTTPAddr, envLogLevel, envLogFormat, envPublicURL, envProxies, envDiscordID, envFakes}
-	secretVars = []string{envDatabaseURL, envSteamKey, envDiscordKey}
+	secretVars = []string{envDatabaseURL, envSteamKey, envDiscordKey, envFieldKey}
 )
 
 // Load reads the configuration from environ, in the KEY=value form of os.Environ.
@@ -110,6 +116,9 @@ func Load(environ []string) (Config, error) {
 	if cfg.SteamAPIKey, err = secret(env, envSteamKey); err != nil {
 		errs = append(errs, err)
 	}
+	if cfg.FieldKey, err = secret(env, envFieldKey); err != nil {
+		errs = append(errs, err)
+	}
 	if cfg.DiscordClientID, cfg.DiscordClientSecret, err = discordApp(env); err != nil {
 		errs = append(errs, err)
 	}
@@ -129,6 +138,20 @@ func (c Config) RequirePublicURL() error {
 		return fmt.Errorf("%s is required: the address people open the app at, such as https://cs.example.org", envPublicURL)
 	}
 	return nil
+}
+
+// FieldBox returns the box that encrypts single fields. It fails when CSP_FIELD_KEY is missing or
+// isn't a key, and says how to make one.
+func (c Config) FieldBox() (*seal.Box, error) {
+	const howTo = "make one with: openssl rand -base64 32"
+	if c.FieldKey.Empty() {
+		return nil, fmt.Errorf("%s (or %s%s) is required, to encrypt server and voice details; %s", envFieldKey, envFieldKey, fileSuffix, howTo)
+	}
+	box, err := seal.New(c.FieldKey.Reveal())
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w; %s", envFieldKey, err, howTo)
+	}
+	return box, nil
 }
 
 // Origin is a scheme and host, such as https://cs.example.org: the app is served from the root.

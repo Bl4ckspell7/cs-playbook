@@ -117,6 +117,8 @@ All content belongs to a space: an account's personal space or a team. The `spac
 - **Invites to a team** (`/teams/join#<code>`) let people join who have an account; they never create one. A new player needs two links: an instance invite for the account, then the team's. A team invite carries a role (viewer or editor) and, if wanted, an expiry and a number of uses. Its link is shown once and stored as SHA-256; the code sits in the fragment and travels in request bodies, so no access log keeps it. It ends when whoever made it may no longer invite, and it doesn't let in someone the team removed after it was made.
 - **Join requests:** a public team can let people ask. The owner or an admin accepts with a role, or declines. Joining by invite settles an open request, and turning the page private drops all of them.
 - **Who sees whom:** members see each other's usernames and roles. A public team's page shows everyone else the display names only, since people sign in with their username.
+- **Server and voice details** are for members only. The Postgres adapter encrypts them as one value through `platform/seal` (AES-256-GCM), bound to the team's id, so no use case sees a key and no other code can store them in plain text. Members paste the address and password into the game's console, so both refuse everything that could carry another command.
+- **The roster** is five numbered places, each with a colour and in-game roles, holding a member, the name of someone without an account, or nobody. Refer to a player by the place's number, never by the person: whoever takes the place then takes over what it has to do. Someone who leaves the team leaves an empty place.
 - **Names from another module:** `People` in the `identity` module's `app` package returns the username and display name behind account ids. The asking module decides who gets to see them.
 - **Addresses:** a team's page is `/s/<slug>`. After a change its last 3 old addresses still lead to it and stay taken; older ones become free. The API accepts an old one everywhere and answers with the current one, which the web app then puts in the address bar.
 - **Links** on a team's page are written by its members: only `http` and `https`, shown with their host, and opened with `noopener noreferrer nofollow ugc`.
@@ -137,7 +139,13 @@ All settings are `CSP_*` environment variables; an unknown one is an error. Secr
 | `CSP_TRUSTED_PROXIES` | none | comma-separated addresses and networks (`10.89.0.0/24`) of reverse proxies whose `X-Forwarded-For` names the client |
 | `CSP_STEAM_API_KEY` | none | Steam Web API key (secret), for the Steam name on the sign-up form |
 | `CSP_DISCORD_CLIENT_ID`, `CSP_DISCORD_CLIENT_SECRET` | none | the instance's Discord application (the second is secret): both, or no Discord sign-in |
+| `CSP_FIELD_KEY` | required by `serve` | encrypts single fields in the database, such as a team's server password (secret, below) |
 | `CSP_DEV_FAKE_PROVIDERS` | `false` | development builds only: Steam and Discord sign-in go to fakes |
+
+**The field key** is 32 random bytes in base64: `openssl rand -base64 32`. `make dev` and the end-to-end tests use a public one.
+
+- **Back it up apart from the database.** A dump holds only the encrypted values: whoever gets it can't read them, and neither can you once the key is lost. The app then says so, and the details have to be entered again.
+- **Replacing it:** put the new key in front of the old one, separated by a comma. New values are encrypted with the first key, the others only decrypt. A value changes to the new key when someone saves it, so the old one has to stay until then; `SELECT key_id, count(*) FROM spaces.team_secret GROUP BY key_id` shows what is left.
 
 `serve` and `worker` refuse to start while migrations are pending. To upgrade, stop both, run `cs-playbook migrate up` with the new binary, then start them again: an old version still running on the new schema would miss what the new one adds, such as the personal space of someone who signs up meanwhile.
 

@@ -69,7 +69,7 @@ func checkJoinRole(role policy.Role) error {
 
 // Invites returns the team's invites that still work, the newest first.
 func (s *Service) Invites(ctx context.Context, a actor.Actor, slug string) ([]Invite, error) {
-	t, err := s.managed(ctx, a, slug, msgInvites)
+	t, err := s.allowed(ctx, a, slug, policy.Manage, msgInvites)
 	if err != nil {
 		return nil, err
 	}
@@ -91,18 +91,6 @@ func (s *Service) Invites(ctx context.Context, a actor.Actor, slug string) ([]In
 		invites[i].CreatedByUsername = people[invites[i].CreatedBy].Username
 	}
 	return invites, nil
-}
-
-// managed returns the team at slug to an actor who may manage it, for reading what only they see.
-func (s *Service) managed(ctx context.Context, a actor.Actor, slug, forbidden string) (Team, error) {
-	if err := a.RequireSignIn(); err != nil {
-		return Team{}, err
-	}
-	t, err := find(ctx, s.store, a, slug, false)
-	if err == nil && !policy.Can(t.Role, policy.Manage) {
-		err = apperr.New(apperr.Forbidden, forbidden)
-	}
-	return t, err
 }
 
 // CreateInvite makes a link to join the team.

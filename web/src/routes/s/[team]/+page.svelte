@@ -5,6 +5,9 @@
 
 <TeamFrame tab="overview">
   {#snippet children(team)}
-    <TeamOverview {team} />
+    <!-- One team's shown password must not leave the next team's shown, too. -->
+    {#key team.id}
+      <TeamOverview {team} />
+    {/key}
   {/snippet}
 </TeamFrame>

@@ -145,6 +145,15 @@ type Store interface {
 	DeleteJoinRequest(ctx context.Context, space, account uuid.UUID) (bool, error)
 	// DeleteJoinRequests deletes all of the team's requests.
 	DeleteJoinRequests(ctx context.Context, space uuid.UUID) error
+
+	// Details returns the team's decrypted details, empty ones when it has none. It fails with
+	// ErrUnreadable when it can't decrypt them.
+	Details(ctx context.Context, space uuid.UUID) (Details, error)
+	SetDetails(ctx context.Context, space uuid.UUID, d Details, now time.Time) error
+
+	// RosterOf returns the team's places by number, with the name only where there is no account.
+	RosterOf(ctx context.Context, space uuid.UUID) ([]Place, error)
+	SaveRoster(ctx context.Context, space uuid.UUID, places []Place) error
 }
 
 // People knows the names behind accounts; the identity module's service does.

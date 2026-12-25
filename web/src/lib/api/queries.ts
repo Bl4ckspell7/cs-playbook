@@ -1,5 +1,6 @@
 import { createQuery } from "@tanstack/svelte-query";
 
+import { isClientError } from "./auth.js";
 import { type Account, ApiError, api, unwrap } from "./client.js";
 
 // The signed-in account, or null: a 401 here only means nobody is signed in, so it doesn't send
@@ -26,4 +27,10 @@ export function metaQuery() {
     queryFn: async () => unwrap(await api.GET("/meta")),
     staleTime: Number.POSITIVE_INFINITY,
   }));
+}
+
+// Whether a query has nothing to show: it failed without an earlier answer, or the server now says no.
+// When a refetch only didn't get through, what is on screen stays.
+export function unanswered(query: { data: unknown; error: unknown }): boolean {
+  return query.error !== null && (query.data === undefined || isClientError(query.error));
 }

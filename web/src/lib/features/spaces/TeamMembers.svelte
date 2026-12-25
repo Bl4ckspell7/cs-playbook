@@ -2,7 +2,7 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { DropdownMenu } from "bits-ui";
   import { goto } from "$app/navigation";
-  import { meQuery } from "#lib/api/queries.js";
+  import { meQuery, unanswered } from "#lib/api/queries.js";
   import { shortDate } from "#lib/features/identity/invites.js";
   import Notice from "#lib/features/identity/Notice.svelte";
   import Icon from "#lib/icons/Icon.svelte";
@@ -26,17 +26,20 @@
     removeTeamMember,
     setTeamRole,
     type Team,
+    teamDetailsQuery,
     type TeamMember,
   } from "./api.js";
   import { teamHref } from "./current.js";
   import { roleName } from "./labels.js";
   import { rolesFor } from "./roles.js";
+  import Roster from "./Roster.svelte";
 
   let { team }: { team: Team } = $props();
 
   const queryClient = useQueryClient();
   const me = meQuery();
   const members = membersQuery(() => team.slug);
+  const details = teamDetailsQuery(() => team.slug);
   const locale = getLocale();
 
   // Everything about a member, which only people in the team get.
@@ -73,6 +76,13 @@
   // Removing, after a confirmation.
   let removing = $state<Known>();
   let removeOpen = $state(false);
+
+  // Leaving the team doesn't make anyone forget its passwords.
+  const removeBody = $derived(
+    details.data?.serverPassword || details.data?.voice
+      ? `${m.member_remove_body()} ${m.member_remove_passwords()}`
+      : m.member_remove_body(),
+  );
 
   function askRemove(member: Known): void {
     removing = member;
@@ -116,15 +126,19 @@
   }
 </script>
 
-<div class="mt-6 max-w-xl">
-  <h2 bind:this={heading} tabindex="-1" class="sr-only">{m.team_members()}</h2>
+<Roster {team} />
+
+<div class="mt-10 max-w-xl">
+  <h2 bind:this={heading} tabindex="-1" class="text-ink mb-4 text-lg font-semibold outline-none">
+    {m.team_members()}
+  </h2>
   {#if members.isPending}
     <div aria-busy="true" class="flex flex-col gap-2">
       <span class="sr-only">{m.loading()}</span>
       <Skeleton class="h-13 w-full" />
       <Skeleton class="h-13 w-full" />
     </div>
-  {:else if members.isError}
+  {:else if unanswered(members)}
     <Notice>{m.members_failed()}</Notice>
   {:else}
     <ul class="divide-line border-line divide-y border-y">
@@ -199,7 +213,7 @@
 <ConfirmDialog
   bind:open={removeOpen}
   title={m.member_remove_title({ name: removing?.displayName ?? "" })}
-  description={m.member_remove_body()}
+  description={removeBody}
   confirmLabel={m.member_remove_confirm()}
   destructive
   onconfirm={remove}

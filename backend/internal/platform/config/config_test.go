@@ -216,6 +216,31 @@ func TestOrigin(t *testing.T) {
 	}
 }
 
+func TestFieldBox(t *testing.T) {
+	load := func(env ...string) Config {
+		t.Helper()
+		cfg, err := Load(append(env, "CSP_DATABASE_URL=postgres://x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	if _, err := load().FieldBox(); err == nil || !strings.Contains(err.Error(), "openssl rand -base64 32") {
+		t.Errorf("without a key: %v", err)
+	}
+	_, err := load("CSP_FIELD_KEY=hunter2hunter2").FieldBox()
+	if err == nil || !strings.Contains(err.Error(), "CSP_FIELD_KEY: key 1") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("a bad key: %v", err)
+	}
+	file := filepath.Join(t.TempDir(), "field-key")
+	if err := os.WriteFile(file, []byte("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if box, err := load("CSP_FIELD_KEY_FILE=" + file).FieldBox(); err != nil || box == nil {
+		t.Errorf("from a file: %v", err)
+	}
+}
+
 func TestSecretNeverPrints(t *testing.T) {
 	s := NewSecret("hunter2hunter2")
 	cfg := Config{DatabaseURL: s}

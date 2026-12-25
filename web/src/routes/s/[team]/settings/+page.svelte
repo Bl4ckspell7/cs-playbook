@@ -12,8 +12,6 @@
   body={m.team_settings_only_body()}
 >
   {#snippet children(team)}
-    {#key team.id}
-      <TeamSettings {team} />
-    {/key}
+    <TeamSettings {team} />
   {/snippet}
 </RestrictedTab>

@@ -140,6 +140,15 @@ func (q *Queries) DeleteSpentInvites(ctx context.Context, arg DeleteSpentInvites
 	return err
 }
 
+const deleteTeamSecret = `-- name: DeleteTeamSecret :exec
+DELETE FROM spaces.team_secret WHERE space_id = $1
+`
+
+func (q *Queries) DeleteTeamSecret(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTeamSecret, spaceID)
+	return err
+}
+
 const dropOldSlugs = `-- name: DropOldSlugs :exec
 DELETE FROM spaces.team_slug d
 WHERE d.slug IN (
@@ -280,6 +289,18 @@ SELECT id, $1::uuid, 'owner' FROM space
 
 func (q *Queries) InsertPersonalSpace(ctx context.Context, accountID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, insertPersonalSpace, accountID)
+	return err
+}
+
+const insertRoster = `-- name: InsertRoster :exec
+INSERT INTO spaces.roster_place (space_id, number, colour)
+VALUES ($1, 1, 'blue'), ($1, 2, 'green'), ($1, 3, 'yellow'), ($1, 4, 'orange'),
+    ($1, 5, 'purple')
+`
+
+// The five places of a new team, in the colours the game gives teammates.
+func (q *Queries) InsertRoster(ctx context.Context, spaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, insertRoster, spaceID)
 	return err
 }
 
@@ -634,6 +655,74 @@ func (q *Queries) RoleIn(ctx context.Context, arg RoleInParams) (string, error) 
 	return role, err
 }
 
+const rosterOf = `-- name: RosterOf :many
+SELECT number, colour, account_id, name, roles
+FROM spaces.roster_place
+WHERE space_id = $1
+ORDER BY number
+`
+
+type RosterOfRow struct {
+	Number    int32
+	Colour    string
+	AccountID *uuid.UUID
+	Name      *string
+	Roles     []string
+}
+
+func (q *Queries) RosterOf(ctx context.Context, spaceID uuid.UUID) ([]RosterOfRow, error) {
+	rows, err := q.db.Query(ctx, rosterOf, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RosterOfRow
+	for rows.Next() {
+		var i RosterOfRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.Colour,
+			&i.AccountID,
+			&i.Name,
+			&i.Roles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setPlace = `-- name: SetPlace :exec
+UPDATE spaces.roster_place
+SET colour = $1, account_id = $2, name = $3, roles = $4
+WHERE space_id = $5 AND number = $6
+`
+
+type SetPlaceParams struct {
+	Colour    string
+	AccountID *uuid.UUID
+	Name      *string
+	Roles     []string
+	SpaceID   uuid.UUID
+	Number    int32
+}
+
+func (q *Queries) SetPlace(ctx context.Context, arg SetPlaceParams) error {
+	_, err := q.db.Exec(ctx, setPlace,
+		arg.Colour,
+		arg.AccountID,
+		arg.Name,
+		arg.Roles,
+		arg.SpaceID,
+		arg.Number,
+	)
+	return err
+}
+
 const setRole = `-- name: SetRole :exec
 UPDATE spaces.member SET role = $1 WHERE space_id = $2 AND account_id = $3
 `
@@ -646,6 +735,30 @@ type SetRoleParams struct {
 
 func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) error {
 	_, err := q.db.Exec(ctx, setRole, arg.Role, arg.SpaceID, arg.AccountID)
+	return err
+}
+
+const setTeamSecret = `-- name: SetTeamSecret :exec
+INSERT INTO spaces.team_secret (space_id, key_id, sealed, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (space_id) DO UPDATE
+SET key_id = excluded.key_id, sealed = excluded.sealed, updated_at = excluded.updated_at
+`
+
+type SetTeamSecretParams struct {
+	SpaceID uuid.UUID
+	KeyID   string
+	Sealed  []byte
+	Now     time.Time
+}
+
+func (q *Queries) SetTeamSecret(ctx context.Context, arg SetTeamSecretParams) error {
+	_, err := q.db.Exec(ctx, setTeamSecret,
+		arg.SpaceID,
+		arg.KeyID,
+		arg.Sealed,
+		arg.Now,
+	)
 	return err
 }
 
@@ -688,6 +801,22 @@ func (q *Queries) TeamBySlug(ctx context.Context, slug string) (TeamBySlugRow, e
 		&i.Members,
 		&i.OpenRequests,
 	)
+	return i, err
+}
+
+const teamSecret = `-- name: TeamSecret :one
+SELECT key_id, sealed FROM spaces.team_secret WHERE space_id = $1
+`
+
+type TeamSecretRow struct {
+	KeyID  string
+	Sealed []byte
+}
+
+func (q *Queries) TeamSecret(ctx context.Context, spaceID uuid.UUID) (TeamSecretRow, error) {
+	row := q.db.QueryRow(ctx, teamSecret, spaceID)
+	var i TeamSecretRow
+	err := row.Scan(&i.KeyID, &i.Sealed)
 	return i, err
 }
 
